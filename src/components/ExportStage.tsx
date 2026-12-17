@@ -4,7 +4,7 @@ import { CANVAS_HEIGHT, CANVAS_WIDTH, type Project } from '../types/project';
 import { SlideCanvas } from './slides/SlideCanvas';
 
 export interface ExportStageHandle {
-  /** Render the slide at `index` to a 1080×1350 PNG data URL. */
+  /** Render the slide at `index` to a 1080×1080 PNG data URL. */
   renderSlide: (index: number) => Promise<string>;
 }
 

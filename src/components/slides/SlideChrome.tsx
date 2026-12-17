@@ -194,7 +194,7 @@ export function SlideChrome({ settings, index, total, interactive = false, onNav
           position: 'absolute',
           left: 96,
           right: 96,
-          bottom: 38,
+          bottom: 34,
           zIndex: 40,
           display: 'flex',
           flexWrap: 'wrap',

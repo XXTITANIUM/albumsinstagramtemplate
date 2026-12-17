@@ -13,7 +13,9 @@ interface ScaledSlideProps {
 }
 
 /**
- * Responsive 4:5 frame that renders the fixed 1080×1350 slide scaled to its width.
+ * Responsive 1:1 frame that renders the fixed 1080×1080 slide scaled to its width.
+ * Uses CSS max-width: 100% with an aspect-ratio box so thumbnails and template
+ * previews stay square at every viewport size.
  * Used for deck thumbnails, the template picker and the template preview grid.
  */
 export function ScaledSlide({
@@ -31,8 +33,8 @@ export function ScaledSlide({
   return (
     <div
       ref={frameRef}
-      className={`relative w-full overflow-hidden bg-ink-900 ${className ?? ''}`}
-      style={{ aspectRatio: '4 / 5' }}
+      className={`relative w-full max-w-full overflow-hidden bg-ink-900 ${className ?? ''}`}
+      style={{ aspectRatio: '1 / 1', maxWidth: '100%' }}
     >
       {scale > 0 ? (
         <div

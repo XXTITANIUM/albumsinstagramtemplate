@@ -416,8 +416,8 @@ export default function App() {
       if (result.saved) {
         pushToast(
           result.path
-            ? `Exported ${fileName} (1080 × 1350) to ${result.path}`
-            : `Exported ${fileName} (1080 × 1350).`,
+            ? `Exported ${fileName} (1080 × 1080) to ${result.path}`
+            : `Exported ${fileName} (1080 × 1080).`,
           'success',
         );
       } else if (result.canceled) {

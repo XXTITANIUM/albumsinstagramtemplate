@@ -1,5 +1,9 @@
 import { withAlpha } from '../../lib/style';
-import type { ProjectSettings, ShowcaseSlide as ShowcaseSlideModel } from '../../types/project';
+import type {
+  ProjectSettings,
+  ShowcaseSlide as ShowcaseSlideModel,
+} from '../../types/project';
+import { CANVAS_WIDTH } from '../../types/project';
 import { CoverPlaceholder, WatermarkLayer } from './shared';
 
 interface ShowcaseSlideProps {
@@ -9,9 +13,10 @@ interface ShowcaseSlideProps {
 
 const INTER = 'Inter, system-ui, sans-serif';
 
-const COVER_SIZE = 680;
-const COVER_LEFT = (1080 - COVER_SIZE) / 2;
-const COVER_TOP = 256;
+const COVER_SIZE = 588;
+const COVER_LEFT = (CANVAS_WIDTH - COVER_SIZE) / 2;
+const COVER_TOP = 152;
+const TITLE_TOP = COVER_TOP + COVER_SIZE + 30;
 
 /** 2. Single album showcase — centred square cover with a blurred, dimmed cover watermark. */
 export function ShowcaseSlide({ slide, settings }: ShowcaseSlideProps) {
@@ -77,14 +82,14 @@ export function ShowcaseSlide({ slide, settings }: ShowcaseSlideProps) {
       {/* Title + artist billing */}
       <div
         className="absolute z-10 flex flex-col items-center text-center"
-        style={{ left: 64, right: 64, top: 982 }}
+        style={{ left: 64, right: 64, top: TITLE_TOP }}
       >
         <div
           style={{
-            maxWidth: 940,
+            maxWidth: 880,
             fontFamily: INTER,
             fontWeight: 800,
-            fontSize: 46,
+            fontSize: 40,
             lineHeight: 1.12,
             letterSpacing: '-0.022em',
             color: '#FFFFFF',
@@ -96,11 +101,11 @@ export function ShowcaseSlide({ slide, settings }: ShowcaseSlideProps) {
         </div>
         <div
           style={{
-            maxWidth: 940,
-            marginTop: 16,
+            maxWidth: 880,
+            marginTop: 14,
             fontFamily: INTER,
             fontWeight: 700,
-            fontSize: 30,
+            fontSize: 27,
             lineHeight: 1.22,
             letterSpacing: '0.085em',
             color: accent,

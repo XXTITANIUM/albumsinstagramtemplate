@@ -15,8 +15,9 @@ interface WorkspaceProps {
 }
 
 /**
- * Centre workspace: the active 4:5 slide is scaled to fit the available space
- * and its arrows / pagination dots are clickable to move through the deck.
+ * Centre workspace: the active 1080×1080 (1:1) slide is scaled to fit the available
+ * space while remaining responsive (max-width: 100%), and its arrows / pagination
+ * dots are clickable to move through the deck.
  */
 export function Workspace({ project, selectedIndex, onNavigate }: WorkspaceProps) {
   const [stageRef, size] = useElementSize<HTMLDivElement>();
@@ -46,7 +47,12 @@ export function Workspace({ project, selectedIndex, onNavigate }: WorkspaceProps
         {scale > 0 && slide ? (
           <div
             className="relative shrink-0 animate-fade-in"
-            style={{ width: CANVAS_WIDTH * scale, height: CANVAS_HEIGHT * scale }}
+            style={{
+              width: CANVAS_WIDTH * scale,
+              height: CANVAS_HEIGHT * scale,
+              maxWidth: '100%',
+              maxHeight: '100%',
+            }}
             data-preview-frame
           >
             <div
@@ -78,7 +84,7 @@ export function Workspace({ project, selectedIndex, onNavigate }: WorkspaceProps
             <span className="text-slate-700">·</span>
             <span className="truncate">{slide ? TEMPLATE_INFO[slide.type].label : ''}</span>
             <span className="hidden text-slate-700 sm:inline">·</span>
-            <span className="hidden whitespace-nowrap sm:inline">1080 × 1350 px</span>
+            <span className="hidden whitespace-nowrap sm:inline">1080 × 1080 px</span>
           </div>
         </div>
       </div>

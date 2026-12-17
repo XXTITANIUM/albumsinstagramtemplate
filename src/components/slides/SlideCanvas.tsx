@@ -20,7 +20,7 @@ export interface SlideCanvasProps {
 }
 
 /**
- * The pixel-accurate 1080×1350 slide. The same component renders the workspace
+ * The pixel-accurate 1080×1080 (1:1) slide. The same component renders the workspace
  * preview, sidebar thumbnails, template picker previews and hidden export stage.
  */
 export function SlideCanvas({
@@ -62,6 +62,7 @@ export function SlideCanvas({
       style={{
         width: CANVAS_WIDTH,
         height: CANVAS_HEIGHT,
+        maxWidth: '100%',
         backgroundColor: '#090A10',
         fontFamily: 'Inter, system-ui, sans-serif',
       }}

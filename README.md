@@ -1,6 +1,6 @@
 # Albums Collector Studio
 
-A cross-platform desktop design studio for turning album covers, artist photos and music metadata into polished **1080 × 1350 (4:5)** editorial carousel slides.
+A cross-platform desktop design studio for turning album covers, artist photos and music metadata into polished **1080 × 1080 (1:1)** editorial carousel slides for Instagram posts.
 
 Built with **Electron, React, TypeScript, Tailwind CSS and `html-to-image`**. Everything works offline: fonts are bundled, images are inlined, and PNG exports embed the exact typography you see in the live preview.
 
@@ -13,7 +13,7 @@ Built with **Electron, React, TypeScript, Tailwind CSS and `html-to-image`**. Ev
   </tr>
   <tr>
     <td align="center"><sub>Five live-previewed slide templates</sub></td>
-    <td align="center"><sub>1080 × 1350 PNG export with embedded fonts</sub></td>
+    <td align="center"><sub>1080 × 1080 PNG export with embedded fonts</sub></td>
   </tr>
 </table>
 
@@ -35,7 +35,8 @@ Built with **Electron, React, TypeScript, Tailwind CSS and `html-to-image`**. Ev
 - **PNG export through Electron**:
   - **Export slide** writes the active slide as `slide-NN.png`.
   - **Export carousel** writes the whole deck in order as `slide-01.png`, `slide-02.png`, …
-  - Output is always **1080 × 1350** with bundled **Anton** and **Inter** font files embedded as data URLs, so exports look identical on any machine.
+  - Output is always **1080 × 1080** (1:1 Instagram post) with bundled **Anton** and **Inter** font files embedded as data URLs, so exports look identical on any machine.
+  - Exports supersample at the display's `devicePixelRatio` (capped at 2×) for crisp text and artwork, then downsample into a fixed 1080 × 1080 canvas so every PNG is exactly 1080 × 1080 on any display.
 - **Project persistence**: Save/Load `.json` files, Copy JSON to the clipboard, start a fresh **New project** (a one-slide blank deck that keeps your year, brand and accent) or restore the six-slide demo, and automatic local autosave to IndexedDB so closing the app does not lose your work.
 - **Batch metadata import**: paste or upload a JSON array of albums and generate slides in bulk — one Single Album slide per album, grouped Top 5 ranking slides, or replace the albums inside an existing Top 5 slide.
 - **Polished studio UI**: dark charcoal base, subtle purple glows, accessible controls, toast notifications, responsive layout, and keyboard shortcuts.
@@ -89,7 +90,7 @@ The helper is `scripts/create-desktop-shortcut.mjs`: it copies `release/win-unpa
 | --- | --- |
 | **Toolbar** | Rename the project (the window title follows it), see slide count, start a **New project** (blank deck or demo), Save / Load project JSON, Copy JSON, Batch import metadata, Export carousel, Export slide. Export buttons show live progress (`Exporting 3/6`) and lock while rendering. |
 | **Left sidebar** | Reorder the deck (drag a card, or focus its select button and use `Alt+↑` / `Alt+↓`), duplicate (`Alt+D`), delete (`Alt+Delete` / `Alt+Backspace`), and edit project-wide Brand name, Year and Accent color. |
-| **Centre workspace** | Live scaled preview of the selected slide at 1080 × 1350. Use the round side arrows, bottom dots, or `←` / `→` to move between slides. |
+| **Centre workspace** | Live scaled preview of the selected square slide at 1080 × 1080, responsive via `max-width: 100%`. Use the round side arrows, bottom dots, or `←` / `→` to move between slides. |
 | **Right inspector** | Edits the selected slide only. Cover headlines and editorial headlines are one line per row and auto-fit to the canvas. Top 5 items expand one at a time to edit cover, billing, metadata, hype, projection, and can be added/removed up to five. |
 | **Template gallery** | Opened by **Add slide**. Pick one of five templates with a live sample preview; double-click a card or press **Add … slide** to append it. New slides inherit the current project settings. |
 | **New project dialog** | Opened from **New** in the toolbar. Starts a blank one-slide project (Cover template; keeps Year, Brand name and Accent color) or restores the bundled six-slide demo project. |
@@ -137,9 +138,9 @@ The accent is exposed as the CSS variable `--accent-rgb` on the app root, so Tai
 
 ## Export details
 
-- **Canvas:** 1080 × 1350 CSS pixels, exported at `pixelRatio: 1` with background `#090A10`.
+- **Canvas:** fixed 1080 × 1080 CSS pixels (1:1), rendered at `pixelRatio: getExportPixelRatio()` (display `window.devicePixelRatio`, clamped to 1–2) and downsampled into an exact 1080 × 1080 PNG with background `#090A10`. The live preview and thumbnails keep the same square aspect ratio and stay responsive with CSS `max-width: 100%` / transform scaling.
 - **File names:** every exported PNG is named `slide-NN.png` (`slide-01.png`, `slide-02.png`, …), whether you export one slide or the full carousel. For the carousel, choose a destination folder once and all files are written there in deck order.
-- **How it works:** `src/components/ExportStage.tsx` keeps an off-screen 1:1 render of every slide mounted. `src/lib/export.ts` waits for fonts and images, builds a `@font-face` stylesheet from the bundled woff2 files, and calls `html-to-image`'s `toPng`. The Electron main process validates the `data:image/png;base64,` payload and writes the PNG bytes to disk.
+- **How it works:** `src/components/ExportStage.tsx` keeps an off-screen 1:1 render of every slide mounted. `src/lib/export.ts` waits for fonts and images, builds a `@font-face` stylesheet from the bundled woff2 files, calls `html-to-image`'s `toCanvas` at the device pixel ratio, then downsamples the raster into a fixed 1080 × 1080 canvas before returning the PNG data URL. The Electron main process validates the `data:image/png;base64,` payload and writes the PNG bytes to disk.
 - **Images:** uploaded files are read as data URLs, and the bundled demo artwork is inlined by Vite, so offline exports work without a server. If you reference remote `https://` image URLs in project or batch JSON, they must be reachable and CORS-accessible at export time.
 - **Limits:** up to 80 slides per project; a single batch import accepts up to 60 albums.
 
@@ -333,7 +334,7 @@ docs/screenshots/         README screenshots
 ## Testing
 
 ```bash
-npm test              # Vitest: 71 unit + rendered-markup tests
+npm test              # Vitest: 73 unit + rendered-markup tests
 npm run test:e2e      # end-to-end Electron smoke test (run `npm run build` first)
 npm run typecheck     # tsc --noEmit for renderer + electron projects
 ```
@@ -345,6 +346,7 @@ npm run typecheck     # tsc --noEmit for renderer + electron projects
 - `factories.test.ts` — slide defaults, Top 5 limits, deep duplication with fresh IDs, moveItem, demo project.
 - `validate.test.ts` — project normalisation, duplicate IDs, clamping, error messages, batch JSON shapes/aliases/modes.
 - `fit.test.ts` — Anton fallback measurement and headline auto-fit width/height limits.
+- `export.test.ts` — fixed 1080 × 1080 canvas constants and device-pixel-ratio export supersampling (clamped to 1–2×).
 - `slides.test.tsx` — server-rendered markup for the slide chrome and all five templates, including static vs interactive buttons, accent/footer highlighting, placeholder covers and badge colours.
 
 **E2E (`scripts/e2e-smoke.mjs`)** drives the built app with Playwright's Electron support and isolated throwaway user data. It:
@@ -356,7 +358,7 @@ npm run typecheck     # tsc --noEmit for renderer + electron projects
 5. Adds a slide from the template gallery, drag-reorders cards, then exercises `Alt+↑`, `Alt+D` and `Alt+Delete`.
 6. Changes year, brand name and accent color, checking `--accent-rgb` and live preview text.
 7. Batch imports invalid JSON, seven Top 5 albums, a Replace Top 5 batch and one Single Album slide.
-8. Stubs only the native dialogs and exercises the real Electron IPC pipeline: single slide PNG, eight-slide carousel export (verifying PNG dimensions 1080 × 1350 and sequential names), Save/Load/Copy project JSON, `Ctrl+S`, and IndexedDB autosave across an app restart.
+8. Stubs only the native dialogs and exercises the real Electron IPC pipeline: single slide PNG, eight-slide carousel export (verifying PNG dimensions 1080 × 1080 and sequential names), Save/Load/Copy project JSON, `Ctrl+S`, and IndexedDB autosave across an app restart.
 9. Opens the **New project** dialog: starts a blank one-slide project (keeping the year, brand and accent), then restores the bundled six-slide demo project.
 
 Test artifacts (screenshots and exported QA slides) are written to `.artifacts/e2e/` (gitignored); temporary user-data and export folders are removed automatically.

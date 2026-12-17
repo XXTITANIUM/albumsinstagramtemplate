@@ -193,10 +193,10 @@ function readPngInfo(filePath) {
   };
 }
 
-function assertPng1080x1350(filePath) {
+function assertPng1080x1080(filePath) {
   const info = readPngInfo(filePath);
   assert.equal(info.width, 1080, `${path.basename(filePath)} width`);
-  assert.equal(info.height, 1350, `${path.basename(filePath)} height`);
+  assert.equal(info.height, 1080, `${path.basename(filePath)} height`);
   assert.equal(info.bitDepth, 8, `${path.basename(filePath)} bit depth`);
   return info;
 }
@@ -488,8 +488,8 @@ try {
   await selectSlide(page, 1);
   await waitForPreviewText(page, 'Blue Hours');
   await page.getByRole('button', { name: 'Export slide' }).click();
-  await waitForToast(page, /Exported slide-02\.png \(1080 × 1350\)/);
-  const single = assertPng1080x1350(path.join(outDir, 'slide-02.png'));
+  await waitForToast(page, /Exported slide-02\.png \(1080 × 1080\)/);
+  const single = assertPng1080x1080(path.join(outDir, 'slide-02.png'));
   console.log(`   single export: slide-02.png ${single.width}×${single.height}, ${single.bytes} bytes`);
 
   await clearToasts(page);
@@ -498,7 +498,7 @@ try {
   await waitForToast(page, /Exported 8 PNGs \(slide-01\.png → slide-08\.png\)/, 180_000);
   console.log(`   carousel export: 8 PNGs in ${((Date.now() - carouselStarted) / 1000).toFixed(1)}s`);
   for (let index = 0; index < 8; index += 1) {
-    assertPng1080x1350(path.join(carouselDir, `slide-${String(index + 1).padStart(2, '0')}.png`));
+    assertPng1080x1080(path.join(carouselDir, `slide-${String(index + 1).padStart(2, '0')}.png`));
   }
   assert.equal(fs.existsSync(path.join(carouselDir, 'slide-09.png')), false);
   for (const name of fs.readdirSync(carouselDir)) {

@@ -16,7 +16,7 @@ export function FeaturedSlide({ slide, settings }: FeaturedSlideProps) {
   const coverImage = slide.coverImage?.trim() || undefined;
   const artist = slide.artist.trim().toUpperCase() || 'ARTIST NAME';
   const title = slide.title.trim() || 'Untitled album';
-  const titleFontSize = title.length > 30 ? 44 : title.length > 20 ? 50 : 58;
+  const titleFontSize = title.length > 30 ? 38 : title.length > 20 ? 42 : 48;
 
   return (
     <>
@@ -49,14 +49,14 @@ export function FeaturedSlide({ slide, settings }: FeaturedSlideProps) {
       {/* Bottom info bar */}
       <div
         className="absolute z-10 flex items-end"
-        style={{ left: 64, right: 64, bottom: 150, gap: 28 }}
+        style={{ left: 56, right: 56, bottom: 104, gap: 22 }}
       >
         {/* Cover thumbnail */}
         <div
           className="relative shrink-0 overflow-hidden"
           style={{
-            width: 166,
-            height: 166,
+            width: 132,
+            height: 132,
             borderRadius: 8,
             border: '2px solid rgba(255,255,255,0.9)',
             backgroundColor: '#11131C',
@@ -81,7 +81,7 @@ export function FeaturedSlide({ slide, settings }: FeaturedSlideProps) {
             style={{
               fontFamily: INTER,
               fontWeight: 800,
-              fontSize: 34,
+              fontSize: 28,
               lineHeight: 1.14,
               letterSpacing: '0.065em',
               textTransform: 'uppercase',
@@ -93,7 +93,7 @@ export function FeaturedSlide({ slide, settings }: FeaturedSlideProps) {
           </div>
           <div
             style={{
-              marginTop: 8,
+              marginTop: 6,
               fontFamily: INTER,
               fontWeight: 800,
               fontSize: titleFontSize,
@@ -111,10 +111,10 @@ export function FeaturedSlide({ slide, settings }: FeaturedSlideProps) {
             country={slide.country}
             hype={slide.hype}
             projection={slide.projection}
-            fontSize={20}
-            badgeFontSize={18}
-            gap={10}
-            style={{ marginTop: 18 }}
+            fontSize={17}
+            badgeFontSize={15}
+            gap={9}
+            style={{ marginTop: 14 }}
           />
         </div>
       </div>

@@ -5,7 +5,7 @@ export const SLIDE_TYPES = ['cover', 'showcase', 'editorial', 'featured', 'top5'
 export type SlideType = (typeof SLIDE_TYPES)[number];
 
 export const CANVAS_WIDTH = 1080;
-export const CANVAS_HEIGHT = 1350;
+export const CANVAS_HEIGHT = 1080;
 
 export interface ProjectSettings {
   year: string;

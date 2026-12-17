@@ -53,7 +53,7 @@ export interface HeadlineFitOptions {
 
 /**
  * Find the largest Anton font size at which every stacked headline line fits the
- * width and the whole block fits the height. Keeps previews and 1080×1350 exports identical.
+ * width and the whole block fits the height. Keeps previews and 1080×1080 exports identical.
  */
 export function fitHeadlineFontSize(lines: string[], options: HeadlineFitOptions): number {
   const visibleLines = lines.filter((line) => line.trim().length > 0);

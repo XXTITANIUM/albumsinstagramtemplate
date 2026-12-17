@@ -13,8 +13,8 @@ const INTER = 'Inter, system-ui, sans-serif';
 const TEXT_LEFT = 72;
 const TEXT_RIGHT = 72;
 const TEXT_WIDTH = 1080 - TEXT_LEFT - TEXT_RIGHT;
-const TEXT_BOTTOM = 180;
-const MAX_HEADLINE_HEIGHT = 392;
+const TEXT_BOTTOM = 148;
+const MAX_HEADLINE_HEIGHT = 300;
 const HORIZONTAL_SCALE = 0.9;
 
 /** 3. Editorial portrait / new release slide with full-bleed photo and footer branding. */
@@ -30,7 +30,7 @@ export function EditorialSlide({ slide, settings }: EditorialSlideProps) {
   const fontSize = fitHeadlineFontSize(lines, {
     maxWidth: TEXT_WIDTH / HORIZONTAL_SCALE,
     maxHeight: MAX_HEADLINE_HEIGHT,
-    maxFontSize: 220,
+    maxFontSize: 180,
     lineHeight: 0.92,
     trackingEm: -0.012,
   });
@@ -85,7 +85,7 @@ export function EditorialSlide({ slide, settings }: EditorialSlideProps) {
             style={{
               fontFamily: INTER,
               fontWeight: 700,
-              fontSize: 24,
+              fontSize: 22,
               lineHeight: 1.25,
               letterSpacing: '0.145em',
               textTransform: 'uppercase',
@@ -125,10 +125,10 @@ export function EditorialSlide({ slide, settings }: EditorialSlideProps) {
         style={{
           left: 60,
           right: 60,
-          bottom: 84,
+          bottom: 72,
           fontFamily: INTER,
           fontWeight: 800,
-          fontSize: 21,
+          fontSize: 20,
           lineHeight: 1.2,
           letterSpacing: '0.17em',
           textTransform: 'uppercase',

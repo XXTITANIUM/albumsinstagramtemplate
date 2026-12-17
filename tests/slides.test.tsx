@@ -41,10 +41,11 @@ describe('SlideCanvas chrome', () => {
     }
   });
 
-  it('renders 1080×1350 canvases', () => {
+  it('renders 1080×1080 canvases', () => {
     const html = render(demo.slides[0], 0);
     expect(html).toContain('width:1080px');
-    expect(html).toContain('height:1350px');
+    expect(html).toContain('height:1080px');
+    expect(html).toContain('max-width:100%');
   });
 
   it('uses interactive buttons and an active dot when interactive', () => {
@@ -189,7 +190,7 @@ describe('Top5Slide', () => {
     const withoutHeading = render({ ...byType('top5'), heading: '' }, 5);
     expect(withHeading).toContain('TOP 5 ALBUMS');
     expect(withoutHeading).not.toContain('TOP 5 ALBUMS');
-    expect(withHeading).toContain('top:288px');
-    expect(withoutHeading).toContain('top:176px');
+    expect(withHeading).toContain('top:240px');
+    expect(withoutHeading).toContain('top:144px');
   });
 });

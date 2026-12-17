@@ -114,7 +114,7 @@ function CoverEditor({
             onChange={(event) => onChange({ ...slide, headline: event.target.value })}
           />
         </Field>
-        {hintText('Extra or longer rows shrink automatically so the headline always fits the 1080 × 1350 canvas.')}
+        {hintText('Extra or longer rows shrink automatically so the headline always fits the 1080 × 1080 canvas.')}
       </InspectorSection>
 
       <InspectorSection title="Background">

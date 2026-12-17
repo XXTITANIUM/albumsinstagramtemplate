@@ -147,7 +147,7 @@ export function Toolbar({
           className="btn btn-outline btn-sm"
           onClick={onExportCarousel}
           disabled={busy || slideCount === 0}
-          title="Export every slide as 1080×1350 PNGs"
+          title="Export every slide as 1080×1080 PNGs"
         >
           {carouselBusy ? <Loader2 size={14} className="animate-spin" /> : <Images size={14} />}
           <span>
@@ -161,7 +161,7 @@ export function Toolbar({
           className="btn btn-accent btn-sm"
           onClick={onExportSlide}
           disabled={busy || slideCount === 0}
-          title="Export the current slide as a 1080×1350 PNG"
+          title="Export the current slide as a 1080×1080 PNG"
         >
           {singleBusy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
           <span>{singleBusy ? 'Rendering…' : 'Export slide'}</span>

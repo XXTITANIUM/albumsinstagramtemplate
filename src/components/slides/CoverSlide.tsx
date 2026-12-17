@@ -9,10 +9,10 @@ interface CoverSlideProps {
   settings: ProjectSettings;
 }
 
-const TEXT_LEFT = 150;
-const TEXT_TOP = 204;
-const TEXT_WIDTH = 824;
-const TEXT_HEIGHT = 952;
+const TEXT_LEFT = 120;
+const TEXT_TOP = 160;
+const TEXT_WIDTH = 888;
+const TEXT_HEIGHT = 820;
 const HORIZONTAL_SCALE = 0.9;
 
 /** 1. Cover / title slide — oversized stacked Anton headline over a near-black arc backdrop. */
@@ -25,7 +25,7 @@ export function CoverSlide({ slide, settings }: CoverSlideProps) {
   const fontSize = fitHeadlineFontSize(lines, {
     maxWidth: TEXT_WIDTH / HORIZONTAL_SCALE,
     maxHeight: TEXT_HEIGHT,
-    maxFontSize: 292,
+    maxFontSize: 280,
     lineHeight: 0.92,
     trackingEm: -0.012,
   });

@@ -19,9 +19,10 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
   const backdropImage =
     slide.backgroundImage?.trim() || slide.items[0]?.coverImage?.trim() || undefined;
 
+  // Square 1080×1080 canvas: five rows must clear the chromeless footer dots.
   // Leave a clear gutter for the vertically centred chrome arrows on both sides.
-  const listTop = heading ? 288 : 176;
-  const rowHeight = heading ? 184 : 196;
+  const listTop = heading ? 240 : 144;
+  const rowHeight = heading ? 148 : 164;
   const sideLeft = 110;
   const sideRight = 70;
 
@@ -46,7 +47,7 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
       />
 
       {heading ? (
-        <div className="absolute z-10" style={{ left: sideLeft, right: sideRight, top: 156 }}>
+        <div className="absolute z-10" style={{ left: sideLeft, right: sideRight, top: 130 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
             <span
               style={{
@@ -61,7 +62,7 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
               style={{
                 fontFamily: INTER,
                 fontWeight: 800,
-                fontSize: 19,
+                fontSize: 18,
                 lineHeight: 1.2,
                 letterSpacing: '0.19em',
                 textTransform: 'uppercase',
@@ -76,7 +77,7 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
               marginTop: 8,
               fontFamily: 'Anton, Impact, "Arial Narrow", sans-serif',
               fontWeight: 400,
-              fontSize: 72,
+              fontSize: 64,
               lineHeight: 1,
               letterSpacing: '0.012em',
               textTransform: 'uppercase',
@@ -101,10 +102,10 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
           >
             <div
               style={{
-                width: 78,
+                width: 68,
                 flexShrink: 0,
                 fontFamily: 'Anton, Impact, sans-serif',
-                fontSize: 60,
+                fontSize: 48,
                 lineHeight: 1,
                 color: index === 0 ? accent : 'rgba(255,255,255,0.24)',
               }}
@@ -114,8 +115,8 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
 
             <div
               style={{
-                width: 120,
-                height: 120,
+                width: 98,
+                height: 98,
                 flexShrink: 0,
                 position: 'relative',
                 overflow: 'hidden',
@@ -137,12 +138,12 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
               )}
             </div>
 
-            <div style={{ flex: 1, minWidth: 0, marginLeft: 24 }}>
+            <div style={{ flex: 1, minWidth: 0, marginLeft: 20 }}>
               <div
                 style={{
                   fontFamily: INTER,
                   fontWeight: 800,
-                  fontSize: 28,
+                  fontSize: 23,
                   lineHeight: 1.16,
                   letterSpacing: '0.07em',
                   textTransform: 'uppercase',
@@ -156,10 +157,10 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
               </div>
               <div
                 style={{
-                  marginTop: 4,
+                  marginTop: 3,
                   fontFamily: INTER,
                   fontWeight: 800,
-                  fontSize: 37,
+                  fontSize: 31,
                   lineHeight: 1.16,
                   letterSpacing: '-0.022em',
                   color: '#FFFFFF',
@@ -175,10 +176,10 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
                 country={item.country}
                 hype={item.hype}
                 projection={item.projection}
-                fontSize={19}
-                badgeFontSize={16}
-                gap={8}
-                style={{ marginTop: 13 }}
+                fontSize={16}
+                badgeFontSize={14}
+                gap={7}
+                style={{ marginTop: 9 }}
               />
             </div>
           </div>
