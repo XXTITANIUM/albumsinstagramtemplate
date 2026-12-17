@@ -1,0 +1,358 @@
+# Albums Collector Studio
+
+A cross-platform desktop design studio for turning album covers, artist photos and music metadata into polished **1080 × 1350 (4:5)** editorial carousel slides.
+
+Built with **Electron, React, TypeScript, Tailwind CSS and `html-to-image`**. Everything works offline: fonts are bundled, images are inlined, and PNG exports embed the exact typography you see in the live preview.
+
+![Albums Collector Studio workspace](docs/screenshots/studio.png)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/template-gallery.png" alt="Add a slide template gallery" /></td>
+    <td width="50%"><img src="docs/screenshots/export-top5.png" alt="Exported Top 5 ranking slide" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Five live-previewed slide templates</sub></td>
+    <td align="center"><sub>1080 × 1350 PNG export with embedded fonts</sub></td>
+  </tr>
+</table>
+
+---
+
+## Features
+
+- **Five editorial templates**, each with a live thumbnail and an always-mounted 1:1 export stage:
+  - **Cover / Title** — oversized stacked Anton headline, arc glow, optional dimmed backdrop photo.
+  - **Single Album Showcase** — centred square cover, blurred oversized cover watermark, album title and accent artist name.
+  - **Editorial Release / Portrait** — full-bleed photo, date label, auto-fitting headline and project-branded footer.
+  - **Featured Hero** — monochrome concert hero photo, cover thumbnail, genre/country line, **HYPE** pill and **PROJECTION** score pill.
+  - **Top 5 Ranking** — five compact ranked rows with cover art, title, artist, metadata, hype badge and projection badge over a faint watermark.
+- **Consistent carousel chrome** on every slide: stacked record-mark and brand wordmark top-left, `YEAR IN REVIEW` / year top-right, circular prev/next arrows, and bottom pagination dots. In the centre workspace the arrows and dots are clickable.
+- **Live preview** scaled responsively to any window size, with a bottom status chip showing slide position, template name and canvas size.
+- **Contextual inspector** for the selected slide: image dropzones (click-to-browse and drag-and-drop), text fields, color-coded hype dropdown, projection slider + numeric input (1–100), watermark toggle/opacity slider for templates that support it, and a collapsible Top 5 repeater (up to five albums).
+- **Slide deck sidebar**: add slides from the template gallery, select, duplicate, delete, drag to reorder, or reorder with the keyboard. Thumbnails re-render live.
+- **Project settings**: brand name, year and accent color (seven presets plus a custom color picker). The default accent is Electric Violet `#6C5CE7`; changing it re-themes the chrome, highlights and hover states.
+- **PNG export through Electron**:
+  - **Export slide** writes the active slide as `slide-NN.png`.
+  - **Export carousel** writes the whole deck in order as `slide-01.png`, `slide-02.png`, …
+  - Output is always **1080 × 1350** with bundled **Anton** and **Inter** font files embedded as data URLs, so exports look identical on any machine.
+- **Project persistence**: Save/Load `.json` files, Copy JSON to the clipboard, and automatic local autosave to IndexedDB so closing the app does not lose your work.
+- **Batch metadata import**: paste or upload a JSON array of albums and generate slides in bulk — one Single Album slide per album, grouped Top 5 ranking slides, or replace the albums inside an existing Top 5 slide.
+- **Polished studio UI**: dark charcoal base, subtle purple glows, accessible controls, toast notifications, responsive layout, and keyboard shortcuts.
+
+---
+
+## Quick start
+
+**Requirements:** Node.js 20 or newer, npm, and a desktop session (Windows, macOS or Linux).
+
+```bash
+npm install
+npm run dev
+```
+
+`npm run dev` builds the Electron main/preload scripts, starts Vite on `http://127.0.0.1:5173`, and launches Electron against the dev server.
+
+### Production build & launch
+
+```bash
+npm run build     # typecheck + Vite renderer build + Electron main/preload compile
+npm start         # builds and launches Electron from dist/
+```
+
+### Package a desktop app
+
+```bash
+npm run package:dir   # unpacked app in release/<platform>-unpacked
+npm run package       # installer: NSIS on Windows, DMG on macOS, AppImage on Linux
+```
+
+Packaging uses **electron-builder** with the app icon in `build/icon.png`. Build each platform on its own OS (cross-compiling installers is not configured).
+
+> In browsers (`npm run dev:web`) the app still runs as a web preview and falls back to browser downloads, but the full desktop experience — native save/open dialogs, carousel folder export and native clipboard — requires Electron.
+
+---
+
+## Using the studio
+
+| Area | What you can do |
+| --- | --- |
+| **Toolbar** | Rename the project, see slide count, Save / Load project JSON, Copy JSON, Batch import metadata, Export carousel, Export slide. Export buttons show live progress (`Exporting 3/6`) and lock while rendering. |
+| **Left sidebar** | Reorder the deck (drag a card, or focus its select button and use `Alt+↑` / `Alt+↓`), duplicate (`Alt+D`), delete (`Alt+Delete` / `Alt+Backspace`), and edit project-wide Brand name, Year and Accent color. |
+| **Centre workspace** | Live scaled preview of the selected slide at 1080 × 1350. Use the round side arrows, bottom dots, or `←` / `→` to move between slides. |
+| **Right inspector** | Edits the selected slide only. Cover headlines and editorial headlines are one line per row and auto-fit to the canvas. Top 5 items expand one at a time to edit cover, billing, metadata, hype, projection, and can be added/removed up to five. |
+| **Template gallery** | Opened by **Add slide**. Pick one of five templates with a live sample preview; double-click a card or press **Add … slide** to append it. New slides inherit the current project settings. |
+
+Edits update the preview and autosave to this device (IndexedDB `albums-collector-studio`). The first launch opens a six-slide demo project using every template; your autosaved workspace is restored on the next launch.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+S` / `Cmd+S` | Save project as JSON |
+| `←` / `→` | Previous / next slide (when not typing in a field) |
+| `Alt+↑` / `Alt+↓` | Move the focused slide card up / down |
+| `Alt+D` | Duplicate the focused slide card |
+| `Alt+Delete` / `Alt+Backspace` | Delete the focused slide card |
+| `Enter` | Select the focused slide card |
+| `Esc` | Close an open dialog |
+
+---
+
+## Design system
+
+| Token | Value |
+| --- | --- |
+| Canvas base | `#090A10` / workspace `#07080C` |
+| Panel ink | `#0E1018` – `#12141D` |
+| Accent default | Electric Violet `#6C5CE7` (also Indigo, Orchid, Hot Pink, Coral, Cyan, Mint or custom) |
+| Display font | **Anton** — ultra-condensed uppercase headlines (bundled via `@fontsource/anton`) |
+| UI font | **Inter** — 400–800 weights (bundled via `@fontsource/inter`) |
+
+**Hype badges**
+
+| Hype | Background | Text |
+| --- | --- | --- |
+| `VERY LOW` | `#E63946` | `#FFFFFF` |
+| `LOW` | `#F4A261` | dark (`#211208`) |
+| `MODERATE` | `#E76F51` | dark (`#1C0E08`) |
+| `HIGH` | `#34D399` | dark (`#052E22`) |
+
+**Projection badges** — colored by score: **red** below 40 (`#E63946`), **orange** 40–69 (`#F4A261`), **green** 70 and above (`#34D399`).
+
+The accent is exposed as the CSS variable `--accent-rgb` on the app root, so Tailwind utilities such as `text-accent` and inline slide gradients re-theme instantly.
+
+---
+
+## Export details
+
+- **Canvas:** 1080 × 1350 CSS pixels, exported at `pixelRatio: 1` with background `#090A10`.
+- **File names:** every exported PNG is named `slide-NN.png` (`slide-01.png`, `slide-02.png`, …), whether you export one slide or the full carousel. For the carousel, choose a destination folder once and all files are written there in deck order.
+- **How it works:** `src/components/ExportStage.tsx` keeps an off-screen 1:1 render of every slide mounted. `src/lib/export.ts` waits for fonts and images, builds a `@font-face` stylesheet from the bundled woff2 files, and calls `html-to-image`'s `toPng`. The Electron main process validates the `data:image/png;base64,` payload and writes the PNG bytes to disk.
+- **Images:** uploaded files are read as data URLs, and the bundled demo artwork is inlined by Vite, so offline exports work without a server. If you reference remote `https://` image URLs in project or batch JSON, they must be reachable and CORS-accessible at export time.
+- **Limits:** up to 80 slides per project; a single batch import accepts up to 60 albums.
+
+---
+
+## Project JSON format
+
+Use **Save** to write a project file and **Load** to open it. The loader is forgiving: missing optional fields get sensible defaults, duplicate slide IDs are regenerated, unknown slide types are reported with a clear error, and slide/watermark/projection values are clamped. `slugify`-based default file names look like `year-in-review-2026.json`.
+
+```json
+{
+  "version": 1,
+  "name": "Year in Review 2026",
+  "settings": {
+    "year": "2026",
+    "brandName": "THE ALBUMS COLLECTOR",
+    "accentColor": "#6C5CE7"
+  },
+  "slides": [
+    {
+      "id": "cover-best-rock",
+      "type": "cover",
+      "headline": "THE BEST\nROCK\nALBUMS\nOF THE YEAR",
+      "backgroundImage": "data:image/jpeg;base64,...",
+      "watermarkOpacity": 0.14
+    },
+    {
+      "id": "showcase-american-football",
+      "type": "showcase",
+      "title": "American Football",
+      "artist": "AMERICAN FOOTBALL",
+      "coverImage": "data:image/svg+xml;base64,...",
+      "watermarkOpacity": 0.16
+    },
+    {
+      "id": "editorial-out-today",
+      "type": "editorial",
+      "dateLabel": "WEEK 49 · FRIDAY, DECEMBER 4",
+      "headline": "NEW ALBUMS\nOUT TODAY",
+      "backgroundImage": "data:image/jpeg;base64,..."
+    },
+    {
+      "id": "featured-lumen-park",
+      "type": "featured",
+      "artist": "LUMEN PARK",
+      "title": "Neon Weather",
+      "coverImage": "data:image/svg+xml;base64,...",
+      "backgroundImage": "data:image/jpeg;base64,...",
+      "genre": "SYNTH ROCK",
+      "country": "AUSTRALIA",
+      "hype": "HIGH",
+      "projection": 88
+    },
+    {
+      "id": "top5-year-end",
+      "type": "top5",
+      "heading": "TOP 5 ALBUMS",
+      "backgroundImage": null,
+      "watermarkOpacity": 0.12,
+      "items": [
+        {
+          "id": "album-amber-dunes",
+          "artist": "Nora Vale",
+          "title": "Amber Dunes",
+          "coverImage": "data:image/svg+xml;base64,...",
+          "genre": "DREAM POP",
+          "country": "USA",
+          "hype": "HIGH",
+          "projection": 93
+        }
+      ]
+    }
+  ]
+}
+```
+
+**Slide types and fields**
+
+| `type` | Fields |
+| --- | --- |
+| `cover` | `headline` (newline-separated rows), optional `backgroundImage`, `watermarkOpacity` |
+| `showcase` | `title`, `artist`, optional `coverImage`, optional `backgroundImage`, `watermarkOpacity` |
+| `editorial` | `dateLabel`, `headline` (newline-separated rows), optional `backgroundImage` |
+| `featured` | `artist`, `title`, optional `coverImage` + `backgroundImage`, `genre`, `country`, `hype`, `projection` |
+| `top5` | `heading` (empty string hides the heading), `items` (up to five albums — same fields as Featured without the hero photo), optional `backgroundImage`, `watermarkOpacity` |
+
+- `hype`: `"VERY LOW"`, `"LOW"`, `"MODERATE"` or `"HIGH"` (aliases like `very_low`, `medium` and `mid` are normalised).
+- `projection`: integer 1–100. Strings such as `"84%"` are accepted and clamped.
+- `watermarkOpacity`: `0` disables the watermark; the inspector slider ranges from `0.04` to `0.38`, and the loader clamps values to `0`–`0.6`.
+- Image fields accept data URLs or `https://` URLs.
+
+`Load` expects a project object; if you paste a project file into **Batch import**, it detects that and points you to **Load** instead.
+
+---
+
+## Batch metadata import
+
+Open **Import metadata** in the toolbar, paste JSON (or upload a `.json` file up to 2 MB), preview the parsed albums, choose a mode and import.
+
+```json
+[
+  {
+    "artist": "Nora Vale",
+    "title": "Amber Dunes",
+    "genre": "DREAM POP",
+    "country": "USA",
+    "hype": "HIGH",
+    "projection": 93,
+    "coverImage": "data:image/svg+xml;base64,..."
+  }
+]
+```
+
+**Accepted shapes**
+
+- A bare array of album objects
+- `{ "albums": [...] }`, `{ "items": [...] }`, `{ "releases": [...] }` or `{ "metadata": [...] }`
+- A single album object, or `{ "album": { ... } }`
+
+Each album requires a title (`title`, `album`, `albumTitle` or `name`) and an artist (`artist`, `band` or `artistName`). Optional fields also accept friendly aliases: `cover_image` / `cover` / `artwork` / `image` / `artworkUrl` for `coverImage`, `background_image` / `photo` / `backdrop` for `backgroundImage`, `style` for genre, `origin` for country, `hypeLevel` for hype, and `score` / `projectionScore` for projection. Defaults: genre `ALTERNATIVE`, country `USA`, hype `MODERATE`, projection `50`.
+
+**Import modes**
+
+| Mode | Result |
+| --- | --- |
+| **Single album slides** | One centred-cover **Single Album** showcase slide per album, appended to the deck. |
+| **Top 5 slides** | Albums are grouped in fives into new Top 5 ranking slides. A batch with more than five albums creates headings such as `TOP 5 ALBUMS · PART 1`, `TOP 5 ALBUMS · PART 2`, … |
+| **Replace Top 5** | Replaces the albums inside the selected (or first) Top 5 slide with the first five imported albums. If the project has no Top 5 slide, one is created. |
+
+The import preview validates as you type and reports clear errors before anything is changed.
+
+---
+
+## Project structure
+
+```
+electron/
+  main.ts                 BrowserWindow, IPC file/clipboard handlers, secure navigation
+  preload.ts              contextBridge API exposed as window.albumsAPI
+  tsconfig.json           CommonJS build → dist-electron/
+src/
+  App.tsx                 Project state, autosave, dialogs, export & import orchestration
+  main.tsx                React entry + bundled font CSS imports
+  index.css               Tailwind layers, tokens, buttons, fields, range sliders, slide chrome utilities
+  types/
+    project.ts            Project / Slide unions, settings, batch import types, canvas constants
+    electron.d.ts         Typed window.albumsAPI
+  lib/
+    factories.ts          Slide/item factories, duplicateSlide, moveItem
+    validate.ts           Project + batch JSON validation and normalisation
+    export.ts             html-to-image pipeline, waitForFonts / waitForImages, file naming
+    fonts.ts              Collects bundled woff2 files into @font-face CSS for export
+    platform.ts           Electron IPC wrappers with browser-preview fallbacks
+    storage.ts            IndexedDB autosave (albums-collector-studio / workspace / current-project)
+    style.ts              Accent presets, badge palettes, projection thresholds, template info
+    utils.ts              Text splitting, slugify, labels, clamp, cn
+  data/
+    demo.ts               Six-slide demo project + template samples
+  assets/demo/            Bundled demo artwork (SVGs + JPGs, inlined by Vite)
+  hooks/
+    useElementSize.ts     ResizeObserver helper for responsive preview scaling
+    useFontsReady.ts      Font loading helper
+  components/
+    Toolbar.tsx           Project name, actions and export progress
+    Sidebar.tsx           Reorderable slide deck + project settings
+    Workspace.tsx         Responsive centre preview with clickable chrome
+    Inspector.tsx         Contextual editor for all five templates
+    TemplatePicker.tsx    Add-slide gallery with live sample previews
+    BatchImportModal.tsx  Metadata paste/upload, validation preview and modes
+    ExportStage.tsx       Off-screen 1:1 export renderer
+    slides/               SlideCanvas, SlideChrome, 5 template components, shared layers, fit.ts
+    ui/                   Modal, fields, ImageDropzone, Toasts
+tests/                    Vitest unit + server-rendered slide tests
+scripts/e2e-smoke.mjs     Playwright-for-Electron end-to-end smoke test
+build/icon.png            1024 × 1024 app icon used by electron-builder and Electron
+docs/screenshots/         README screenshots
+```
+
+### Electron security
+
+- `contextIsolation: true`, `nodeIntegration: false`, and only a narrow preload API (`savePng`, `savePngSequence`, `saveProject`, `openProject`, `copyText`) is exposed.
+- The renderer has a Content Security Policy in `index.html`: scripts are restricted to the bundle, fonts are `self`/`data:`, and images allow `self`, `data:`, `blob:` and `https:`. Navigation away from the app is blocked; external `http(s)` links open in the system browser via `shell.openExternal`.
+- All file writes happen in the main process after a native dialog choice, and PNG payloads are validated as `data:image/png;base64,` before decoding.
+
+---
+
+## Testing
+
+```bash
+npm test              # Vitest: 66 unit + rendered-markup tests
+npm run test:e2e      # end-to-end Electron smoke test (run `npm run build` first)
+npm run typecheck     # tsc --noEmit for renderer + electron projects
+```
+
+**Unit tests (`tests/`)** cover:
+
+- `style.test.ts` — badge palettes, projection thresholds, hex/rgb colour normalisation, design tokens.
+- `utils.test.ts` — headline/brand splitting, slugify, padding, export file names, slide summaries.
+- `factories.test.ts` — slide defaults, Top 5 limits, deep duplication with fresh IDs, moveItem, demo project.
+- `validate.test.ts` — project normalisation, duplicate IDs, clamping, error messages, batch JSON shapes/aliases/modes.
+- `fit.test.ts` — Anton fallback measurement and headline auto-fit width/height limits.
+- `slides.test.tsx` — server-rendered markup for the slide chrome and all five templates, including static vs interactive buttons, accent/footer highlighting, placeholder covers and badge colours.
+
+**E2E (`scripts/e2e-smoke.mjs`)** drives the built app with Playwright's Electron support and isolated throwaway user data. It:
+
+1. Launches the app, confirms bundled Anton/Inter fonts and the six-slide demo project.
+2. Edits the Showcase slide and toggles the watermark; navigates with arrows, dots and arrow keys.
+3. Changes Featured Hero hype/projection and checks the resulting badge colours against thresholds.
+4. Edits the Top 5 heading and repeater items; verifies the five-album cap.
+5. Adds a slide from the template gallery, drag-reorders cards, then exercises `Alt+↑`, `Alt+D` and `Alt+Delete`.
+6. Changes year, brand name and accent color, checking `--accent-rgb` and live preview text.
+7. Batch imports invalid JSON, seven Top 5 albums, a Replace Top 5 batch and one Single Album slide.
+8. Stubs only the native dialogs and exercises the real Electron IPC pipeline: single slide PNG, eight-slide carousel export (verifying PNG dimensions 1080 × 1350 and sequential names), Save/Load/Copy project JSON, `Ctrl+S`, and IndexedDB autosave across an app restart.
+
+Test artifacts (screenshots and exported QA slides) are written to `.artifacts/e2e/` (gitignored); temporary user-data and export folders are removed automatically.
+
+---
+
+## Privacy
+
+Albums Collector Studio runs locally. It has no accounts, analytics or telemetry, and makes no network requests on its own. Project data stays in local files you choose and in the app's local IndexedDB autosave; remote image URLs are fetched only if you add them yourself.
+
+---
+
+## License
+
+MIT © 2026 Albums Collector Studio
