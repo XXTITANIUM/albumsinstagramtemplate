@@ -99,7 +99,7 @@ function CoverEditor({
   onChange: (next: CoverSlide) => void;
   onError: (message: string) => void;
 }) {
-  const opacity = slide.watermarkOpacity ?? 0.14;
+  const opacity = slide.watermarkOpacity ?? 0.26;
   return (
     <>
       <InspectorSection title="Headline">
@@ -128,10 +128,10 @@ function CoverEditor({
         />
         {slide.backgroundImage ? (
           <RangeField
-            label="Backdrop visibility"
+            label="Backdrop opacity"
             value={opacity}
-            min={0.02}
-            max={0.28}
+            min={0.04}
+            max={0.5}
             step={0.01}
             display={`${Math.round(opacity * 100)}%`}
             onChange={(watermarkOpacity) => onChange({ ...slide, watermarkOpacity })}
@@ -186,11 +186,19 @@ function ShowcaseEditor({
       </InspectorSection>
 
       <InspectorSection title="Backdrop">
+        <ImageDropzone
+          variant="wide"
+          title={slide.backgroundImage ? 'Replace backdrop image' : 'Use a custom backdrop image'}
+          description="Optional · defaults to a blurred copy of the album cover"
+          value={slide.backgroundImage}
+          onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
+          onError={onError}
+        />
         <WatermarkControl
           value={slide.watermarkOpacity ?? 0.16}
           defaultValue={0.16}
           label="Blurred cover watermark"
-          description="Oversized, blurred copy of the cover filling the background."
+          description="Oversized, blurred backdrop filling the canvas behind the cover."
           onChange={(watermarkOpacity) => onChange({ ...slide, watermarkOpacity })}
         />
       </InspectorSection>
@@ -350,6 +358,12 @@ function Top5Editor({
 }) {
   const items = slide.items;
   const [expandedId, setExpandedId] = useState<string | null>(items[0]?.id ?? null);
+  // Batch replace / project load can swap every item id. Fall back to the first row
+  // instead of leaving the whole repeater collapsed with a stale id.
+  const openId =
+    expandedId === null || items.some((item) => item.id === expandedId)
+      ? expandedId
+      : (items[0]?.id ?? null);
 
   const updateItem = (itemId: string, patch: Partial<Top5Item>) => {
     onChange({
@@ -362,7 +376,7 @@ function Top5Editor({
     if (items.length <= 1) return;
     const nextItems = items.filter((item) => item.id !== itemId);
     onChange({ ...slide, items: nextItems });
-    if (expandedId === itemId) setExpandedId(nextItems[0]?.id ?? null);
+    if (openId === itemId) setExpandedId(nextItems[0]?.id ?? null);
   };
 
   const addItem = () => {
@@ -420,7 +434,7 @@ function Top5Editor({
 
         <div className="space-y-2">
           {items.map((item, index) => {
-            const open = expandedId === item.id;
+            const open = openId === item.id;
             return (
               <div
                 key={item.id}

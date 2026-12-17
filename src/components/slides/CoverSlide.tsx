@@ -20,7 +20,7 @@ export function CoverSlide({ slide, settings }: CoverSlideProps) {
   const accent = settings.accentColor;
   const sourceLines = splitLines(slide.headline);
   const lines = (sourceLines.length > 0 ? sourceLines : ['YOUR HEADLINE']).map((line) => line.toUpperCase());
-  const watermarkOpacity = slide.watermarkOpacity ?? 0.14;
+  const watermarkOpacity = slide.watermarkOpacity ?? 0.26;
 
   const fontSize = fitHeadlineFontSize(lines, {
     maxWidth: TEXT_WIDTH / HORIZONTAL_SCALE,
@@ -38,7 +38,7 @@ export function CoverSlide({ slide, settings }: CoverSlideProps) {
         <>
           <WatermarkLayer
             src={slide.backgroundImage}
-            opacity={Math.min(0.62, watermarkOpacity * 2.2)}
+            opacity={watermarkOpacity}
             blur={10}
             scale={1.08}
           />

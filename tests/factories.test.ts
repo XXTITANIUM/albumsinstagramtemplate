@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDemoProject } from '../src/data/demo';
 import {
+  createBlankProject,
   createCoverSlide,
   createFeaturedSlide,
   createShowcaseSlide,
@@ -26,7 +27,7 @@ describe('slide factories', () => {
   it('fills template-specific defaults', () => {
     const cover = createCoverSlide();
     expect(cover.headline.split('\n')).toHaveLength(4);
-    expect(cover.watermarkOpacity).toBe(0.14);
+    expect(cover.watermarkOpacity).toBe(0.26);
 
     const showcase = createShowcaseSlide();
     expect(showcase.watermarkOpacity).toBe(0.16);
@@ -47,6 +48,16 @@ describe('slide factories', () => {
     const seven = Array.from({ length: 7 }, (_, index) => createTop5Item({ title: `Album ${index}` }));
     expect(createTop5Slide({ items: seven }).items).toHaveLength(5);
     expect(createTop5Slide({ items: [] }).items).toHaveLength(1);
+  });
+
+  it('creates a blank single-slide project that keeps the supplied visual settings', () => {
+    const settings = { year: '2027', brandName: 'THE ALBUMS CLUB', accentColor: '#22CFE6' };
+    const project = createBlankProject(settings);
+    expect(project.name).toBe('Untitled project');
+    expect(project.settings).toEqual(settings);
+    expect(project.settings).not.toBe(settings);
+    expect(project.slides).toHaveLength(1);
+    expect(project.slides[0]).toMatchObject({ type: 'cover', headline: 'YOUR HEADLINE\nGOES HERE' });
   });
 });
 

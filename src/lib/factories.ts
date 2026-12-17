@@ -4,6 +4,7 @@ import {
   type EditorialSlide,
   type FeaturedSlide,
   type HypeLevel,
+  type Project,
   type ProjectSettings,
   type ShowcaseSlide,
   type Slide,
@@ -53,7 +54,7 @@ export function createCoverSlide(overrides: Partial<CoverSlide> = {}): CoverSlid
     type: 'cover',
     headline: overrides.headline ?? 'THE BEST\nROCK\nALBUMS\nOF THE YEAR',
     backgroundImage: overrides.backgroundImage,
-    watermarkOpacity: overrides.watermarkOpacity ?? 0.14,
+    watermarkOpacity: overrides.watermarkOpacity ?? 0.26,
   };
 }
 
@@ -105,6 +106,16 @@ export function createTop5Slide(overrides: Partial<Top5Slide> = {}): Top5Slide {
     items: items.length > 0 ? items : createEmptyTop5Items(1),
     backgroundImage: overrides.backgroundImage,
     watermarkOpacity: overrides.watermarkOpacity ?? 0.12,
+  };
+}
+
+/** Fresh single-slide project that keeps the current visual settings. */
+export function createBlankProject(settings: ProjectSettings = defaultSettings()): Project {
+  return {
+    version: 1,
+    name: 'Untitled project',
+    settings: { ...settings },
+    slides: [createCoverSlide({ headline: 'YOUR HEADLINE\nGOES HERE' })],
   };
 }
 

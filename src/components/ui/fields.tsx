@@ -1,4 +1,5 @@
 import { ChevronDown } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type {
   CSSProperties,
   InputHTMLAttributes,
@@ -148,9 +149,32 @@ interface ScoreFieldProps {
 
 /** Projection score control: slider plus compact numeric input, constrained to 1–100. */
 export function ScoreField({ value, onChange }: ScoreFieldProps) {
+  const [draft, setDraft] = useState(String(value));
+
+  // Keep the draft in sync when the slider, another field, or a slide switch changes the value.
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
   const update = (next: number) => {
     if (!Number.isFinite(next)) return;
     onChange(clamp(Math.round(next), 1, 100));
+  };
+
+  const handleDraftChange = (raw: string) => {
+    setDraft(raw);
+    // Let the field sit empty (or temporarily out of range) while typing; commit only real numbers.
+    if (raw.trim() === '') return;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) update(parsed);
+  };
+
+  const handleDraftBlur = () => {
+    const parsed = Number(draft);
+    const next =
+      draft.trim() === '' || !Number.isFinite(parsed) ? value : clamp(Math.round(parsed), 1, 100);
+    setDraft(String(next));
+    if (next !== value) onChange(next);
   };
 
   return (
@@ -178,8 +202,12 @@ export function ScoreField({ value, onChange }: ScoreFieldProps) {
           min={1}
           max={100}
           step={1}
-          value={value}
-          onChange={(event) => update(Number(event.target.value))}
+          value={draft}
+          onChange={(event) => handleDraftChange(event.target.value)}
+          onBlur={handleDraftBlur}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+          }}
         />
       </div>
     </div>

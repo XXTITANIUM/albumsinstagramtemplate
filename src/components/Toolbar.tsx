@@ -1,4 +1,4 @@
-import { Disc3, Download, FileJson, FolderOpen, Images, Loader2, Save } from 'lucide-react';
+import { Disc3, Download, FileJson, FilePlus, FolderOpen, Images, Loader2, Save } from 'lucide-react';
 
 export interface ExportProgress {
   kind: 'single' | 'carousel';
@@ -11,6 +11,7 @@ interface ToolbarProps {
   slideCount: number;
   exporting: ExportProgress | null;
   onProjectNameChange: (name: string) => void;
+  onNewProject: () => void;
   onExportSlide: () => void;
   onExportCarousel: () => void;
   onSaveProject: () => void;
@@ -26,6 +27,7 @@ export function Toolbar({
   slideCount,
   exporting,
   onProjectNameChange,
+  onNewProject,
   onExportSlide,
   onExportCarousel,
   onSaveProject,
@@ -67,17 +69,17 @@ export function Toolbar({
 
       <div className="mx-1 hidden h-7 w-px bg-white/[0.07] xl:block" />
 
-      <div className="hidden min-w-0 items-center gap-1.5 xl:flex">
+      <div className="flex min-w-0 items-center gap-1.5">
         <input
           aria-label="Project name"
           value={projectName}
           maxLength={80}
           spellCheck={false}
           onChange={(event) => onProjectNameChange(event.target.value)}
-          className="w-[170px] truncate rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-[12.5px] font-medium text-slate-300 outline-none transition hover:border-white/[0.07] hover:bg-white/[0.03] focus:border-accent/60 focus:bg-white/[0.04] focus:text-white"
+          className="w-[118px] truncate rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-[12.5px] font-medium text-slate-300 outline-none transition hover:border-white/[0.07] hover:bg-white/[0.03] focus:border-accent/60 focus:bg-white/[0.04] focus:text-white xl:w-[170px]"
           placeholder="Untitled project"
         />
-        <span className="whitespace-nowrap rounded-full border border-white/[0.06] bg-white/[0.03] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-500">
+        <span className="hidden whitespace-nowrap rounded-full border border-white/[0.06] bg-white/[0.03] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-500 sm:inline">
           {slideCount} {slideCount === 1 ? 'slide' : 'slides'}
         </span>
       </div>
@@ -85,6 +87,16 @@ export function Toolbar({
       <div className="flex-1" />
 
       <div className="flex shrink-0 items-center gap-0.5">
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm !px-2.5"
+          onClick={onNewProject}
+          title="Start a new project"
+          aria-label="New project"
+        >
+          <FilePlus size={14} />
+          <span className={LABEL_VISIBLE}>New</span>
+        </button>
         <button
           type="button"
           className="btn btn-ghost btn-sm !px-2.5"

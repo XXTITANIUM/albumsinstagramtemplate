@@ -79,6 +79,15 @@ describe('CoverSlide', () => {
     expect(Number(match?.[1])).toBeLessThanOrEqual(292);
     expect(html).toContain('scaleX(0.9)');
   });
+
+  it('applies the backdrop photo at the configured watermark opacity', () => {
+    const html = render(
+      { ...byType('cover'), backgroundImage: 'data:image/png;base64,YmFja2Ryb3A=', watermarkOpacity: 0.32 },
+      0,
+    );
+    expect(html).toContain('data:image/png;base64,YmFja2Ryb3A=');
+    expect(html).toContain('opacity:0.32');
+  });
 });
 
 describe('ShowcaseSlide', () => {
@@ -95,6 +104,20 @@ describe('ShowcaseSlide', () => {
   it('shows a designed placeholder when no cover is provided', () => {
     const html = render({ ...byType('showcase'), coverImage: undefined }, 1);
     expect(html).toContain('Add cover art');
+  });
+
+  it('uses a custom backdrop image when provided instead of the cover copy', () => {
+    const slide = {
+      ...byType('showcase'),
+      coverImage: 'data:image/png;base64,Y292ZXI=',
+      backgroundImage: 'data:image/png;base64,YmFja2Ryb3A=',
+    };
+    const html = render(slide, 1);
+    expect(html.match(/data:image\/png;base64,YmFja2Ryb3A=/g)).toHaveLength(1);
+    expect(html.match(/data:image\/png;base64,Y292ZXI=/g)).toHaveLength(1);
+
+    const fallback = render({ ...slide, backgroundImage: undefined }, 1);
+    expect(fallback.match(/data:image\/png;base64,Y292ZXI=/g)).toHaveLength(2);
   });
 });
 

@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 interface ModalProps {
@@ -24,14 +24,61 @@ export function Modal({
   footer,
   widthClass = 'max-w-[720px]',
 }: ModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    dialog?.focus({ preventScroll: true });
+
+    const focusableElements = (): HTMLElement[] => {
+      if (!dialog) return [];
+      return Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.getAttribute('aria-hidden') !== 'true' && element.tabIndex >= 0);
     };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || !dialog) return;
+      const items = focusableElements();
+      if (items.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || active === dialog || !dialog.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (previousFocus && document.contains(previousFocus)) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
 
   if (!open) return null;
 
@@ -48,7 +95,9 @@ export function Modal({
         aria-hidden="true"
       />
       <div
-        className={`relative flex max-h-[calc(100vh-40px)] w-full ${widthClass} animate-scale-in flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0E1018] shadow-[0_44px_130px_-24px_rgba(0,0,0,0.98)]`}
+        ref={dialogRef}
+        tabIndex={-1}
+        className={`relative flex max-h-[calc(100vh-40px)] w-full ${widthClass} animate-scale-in flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0E1018] shadow-[0_44px_130px_-24px_rgba(0,0,0,0.98)] outline-none`}
       >
         <div
           className="pointer-events-none absolute inset-x-0 top-0 h-32 opacity-60"

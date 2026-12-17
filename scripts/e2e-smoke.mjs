@@ -209,7 +209,7 @@ try {
   console.log('1. Launching the built Electron app with isolated user data…');
   ({ app, page } = await launchApp());
 
-  assert.equal(await page.title(), 'Albums Collector Studio');
+  assert.equal(await page.title(), 'Year in Review 2026 — Albums Collector Studio');
   assert.equal(await slideCount(page), 6, 'demo project starts with six slides');
   await waitForInspectorSlide(page, 1, 6);
   assert.equal(await previewCanvas(page).getAttribute('data-slide-canvas'), 'cover');
@@ -446,6 +446,8 @@ try {
   await waitForToast(page, /Replaced the Top 5 ranking with 5 imported albums\./);
   assert.equal(await slideCount(page), 8, 'replace-top5 does not add a slide');
   await waitForPreviewText(page, 'Replace Album 1');
+  assert.equal(await inspector.getByPlaceholder('Album title').count(), 1);
+  assert.equal(await inspector.getByPlaceholder('Album title').inputValue(), 'Replace Album 1');
 
   importDialog = await openBatchImport();
   await importDialog
@@ -578,6 +580,34 @@ try {
   await selectSlide(page, 1);
   await waitForPreviewText(page, 'Blue Hours');
   await page.screenshot({ path: path.join(screenshotsDir, '05-restored-workspace.png') });
+
+  console.log('12. Starting a blank project and restoring the demo from New project…');
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'New project' }).click();
+  const newDialog = page.getByRole('dialog', { name: 'Start a new project' });
+  await newDialog.waitFor({ state: 'visible' });
+  await newDialog.getByRole('button', { name: 'Start blank project' }).click();
+  await waitForSlideCount(page, 1);
+  await waitForInspectorSlide(page, 1, 1);
+  await waitForToast(page, /Started a new blank project\./);
+  assert.equal(await previewCanvas(page).getAttribute('data-slide-canvas'), 'cover');
+  await waitForPreviewText(page, 'YOUR HEADLINE');
+  assert.equal(await page.title(), 'Untitled project — Albums Collector Studio');
+  assert.equal(await restoredSidebar.getByLabel('Year', { exact: true }).inputValue(), '2027');
+  assert.equal(await restoredSidebar.getByLabel('Brand name').inputValue(), 'THE ALBUMS CLUB');
+
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'New project' }).click();
+  const newDialogAgain = page.getByRole('dialog', { name: 'Start a new project' });
+  await newDialogAgain.waitFor({ state: 'visible' });
+  await newDialogAgain.getByRole('button', { name: 'Load demo project' }).click();
+  await waitForSlideCount(page, 6);
+  await waitForInspectorSlide(page, 1, 6);
+  await waitForToast(page, /Loaded the six-slide demo project\./);
+  assert.equal(await previewCanvas(page).getAttribute('data-slide-canvas'), 'cover');
+  assert.equal(await page.title(), 'Year in Review 2026 — Albums Collector Studio');
+  assert.equal(await restoredSidebar.getByLabel('Year', { exact: true }).inputValue(), '2026');
+  assert.equal(await restoredSidebar.getByLabel('Brand name').inputValue(), 'THE ALBUMS COLLECTOR');
 
   assert.deepEqual(pageErrors, [], 'renderer produced no console errors or uncaught exceptions');
   console.log('\nE2E smoke test passed.');

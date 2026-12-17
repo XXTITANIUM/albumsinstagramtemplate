@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { BatchImportModal } from './components/BatchImportModal';
 import { ExportStage, type ExportStageHandle } from './components/ExportStage';
 import { Inspector } from './components/Inspector';
+import { NewProjectModal } from './components/NewProjectModal';
 import { Sidebar } from './components/Sidebar';
 import { TemplatePicker } from './components/TemplatePicker';
 import { Toolbar, type ExportProgress } from './components/Toolbar';
@@ -25,6 +26,7 @@ import {
 import { slugify } from './lib/utils';
 import { clearAutosave, loadAutosave, saveAutosave } from './lib/storage';
 import {
+  createBlankProject,
   duplicateSlide as cloneSlide,
   createShowcaseSlide,
   createSlide,
@@ -113,6 +115,7 @@ export default function App() {
   const [hydrated, setHydrated] = useState(false);
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [exporting, setExporting] = useState<ExportProgress | null>(null);
   const exportLockRef = useRef(false);
   const stageRef = useRef<ExportStageHandle>(null);
@@ -159,6 +162,25 @@ export default function App() {
     }, 450);
     return () => window.clearTimeout(timer);
   }, [project, hydrated]);
+
+  // Keep the OS window title in sync with the project name.
+  useEffect(() => {
+    const name = project.name.trim();
+    document.title = name ? `${name} — Albums Collector Studio` : 'Albums Collector Studio';
+  }, [project.name]);
+
+  // Dropping files outside a dropzone must never navigate the window to the file.
+  useEffect(() => {
+    const preventFileDrop = (event: DragEvent) => {
+      if (event.dataTransfer?.types?.includes('Files')) event.preventDefault();
+    };
+    window.addEventListener('dragover', preventFileDrop);
+    window.addEventListener('drop', preventFileDrop);
+    return () => {
+      window.removeEventListener('dragover', preventFileDrop);
+      window.removeEventListener('drop', preventFileDrop);
+    };
+  }, []);
 
   // ---------- Selection & navigation ----------
   const goToSlide = useCallback(
@@ -246,6 +268,22 @@ export default function App() {
     }));
   }, []);
 
+  const handleStartBlankProject = useCallback(() => {
+    const next = createBlankProject(project.settings);
+    setProject(next);
+    setSelectedId(next.slides[0]?.id ?? '');
+    setNewProjectOpen(false);
+    pushToast('Started a new blank project. Add slides from the template gallery.', 'success');
+  }, [project.settings, pushToast]);
+
+  const handleLoadDemoProject = useCallback(() => {
+    const demo = createDemoProject();
+    setProject(demo);
+    setSelectedId(demo.slides[0]?.id ?? '');
+    setNewProjectOpen(false);
+    pushToast('Loaded the six-slide demo project.', 'success');
+  }, [pushToast]);
+
   const handleProjectNameChange = useCallback((name: string) => {
     setProject((previous) => ({ ...previous, name }));
   }, []);
@@ -303,6 +341,7 @@ export default function App() {
             createTop5Slide({
               heading: totalParts > 1 ? `TOP 5 ALBUMS · PART ${part}` : 'TOP 5 ALBUMS',
               items: chunk.map(batchAlbumToTop5Item),
+              backgroundImage: chunk.find((album) => album.backgroundImage?.trim())?.backgroundImage,
             }),
           );
         }
@@ -489,11 +528,11 @@ export default function App() {
 
       if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 's') {
         event.preventDefault();
-        if (!templatePickerOpen && !importOpen) void handleSaveProject();
+        if (!templatePickerOpen && !importOpen && !newProjectOpen) void handleSaveProject();
         return;
       }
 
-      if (templatePickerOpen || importOpen || isEditing) return;
+      if (templatePickerOpen || importOpen || newProjectOpen || isEditing) return;
 
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
@@ -509,6 +548,7 @@ export default function App() {
     goToSlide,
     handleSaveProject,
     importOpen,
+    newProjectOpen,
     selectedIndex,
     templatePickerOpen,
   ]);
@@ -526,6 +566,7 @@ export default function App() {
         slideCount={project.slides.length}
         exporting={exporting}
         onProjectNameChange={handleProjectNameChange}
+        onNewProject={() => setNewProjectOpen(true)}
         onExportSlide={() => {
           void handleExportSlide();
         }}
@@ -584,6 +625,13 @@ export default function App() {
         hasTop5={hasTop5}
         onClose={() => setImportOpen(false)}
         onImport={handleBatchImport}
+      />
+
+      <NewProjectModal
+        open={newProjectOpen}
+        onClose={() => setNewProjectOpen(false)}
+        onStartBlank={handleStartBlankProject}
+        onLoadDemo={handleLoadDemoProject}
       />
 
       {/* Off-screen 1:1 render target for PNG export */}

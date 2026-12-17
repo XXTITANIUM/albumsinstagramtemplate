@@ -20,13 +20,15 @@ export function ShowcaseSlide({ slide, settings }: ShowcaseSlideProps) {
   const title = slide.title.trim() || 'Untitled album';
   const artist = slide.artist.trim().toUpperCase() || 'ARTIST NAME';
   const coverImage = slide.coverImage?.trim() || undefined;
+  // Optional custom backdrop overrides the default blurred copy of the same cover.
+  const backdropImage = slide.backgroundImage?.trim() || coverImage;
 
   return (
     <>
       <div className="absolute inset-0" style={{ backgroundColor: '#08090F' }} />
 
-      {/* Blurred, oversized version of the same cover */}
-      <WatermarkLayer src={coverImage} opacity={watermarkOpacity} blur={44} scale={1.34} />
+      {/* Blurred, oversized version of the cover (or custom backdrop) */}
+      <WatermarkLayer src={backdropImage} opacity={watermarkOpacity} blur={44} scale={1.34} />
 
       {/* Darkening wash keeps the backdrop moody and the foreground cover crisp */}
       <div

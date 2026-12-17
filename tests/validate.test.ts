@@ -95,6 +95,31 @@ describe('normalizeProject', () => {
     expect(slide.heading).toBe('TOP 5 ALBUMS');
   });
 
+  it('keeps an intentionally empty Top 5 heading when loading an autosave or project file', () => {
+    const hidden = normalizeProject({
+      slides: [{ type: 'top5', heading: '', items: [{ title: 'A', artist: 'One' }] }],
+    });
+    expect((hidden.slides[0] as Top5Slide).heading).toBe('');
+    const blank = normalizeProject({
+      slides: [{ type: 'top5', heading: '   ', items: [{ title: 'A', artist: 'One' }] }],
+    });
+    expect((blank.slides[0] as Top5Slide).heading).toBe('');
+  });
+
+  it('keeps showcase and Top 5 backdrop images', () => {
+    const project = normalizeProject({
+      slides: [
+        { type: 'showcase', title: 'A', artist: 'B', coverImage: 'data:cover', backgroundImage: 'data:backdrop' },
+        { type: 'top5', items: [{ title: 'A', artist: 'B' }], watermarkOpacity: 0.2 },
+      ],
+    });
+    expect(project.slides[0]).toMatchObject({
+      coverImage: 'data:cover',
+      backgroundImage: 'data:backdrop',
+    });
+    expect(project.slides[1].watermarkOpacity).toBe(0.2);
+  });
+
   it('caps imported Top 5 lists at five albums', () => {
     const items = Array.from({ length: 8 }, (_, index) => ({ title: `Album ${index}`, artist: 'Artist' }));
     const project = normalizeProject({ slides: [{ type: 'top5', items }] });

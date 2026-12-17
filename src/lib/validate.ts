@@ -142,7 +142,7 @@ function normalizeSlide(raw: unknown, index: number, usedIds: Set<string>): Slid
           type: 'cover' as const,
           headline: cleanText(raw.headline, 'THE BEST\nROCK\nALBUMS\nOF THE YEAR', 400),
           backgroundImage,
-          watermarkOpacity: normalizeWatermark(raw.watermarkOpacity, 0.14),
+          watermarkOpacity: normalizeWatermark(raw.watermarkOpacity, 0.26),
         };
       case 'showcase':
         return {
@@ -184,10 +184,12 @@ function normalizeSlide(raw: unknown, index: number, usedIds: Set<string>): Slid
       case 'top5': {
         const rawItems = Array.isArray(raw.items) ? raw.items.slice(0, 5) : [];
         const items = rawItems.map((item, itemIndex) => normalizeTop5Item(item, itemIndex));
+        const rawHeading = asString(raw.heading);
         return {
           id,
           type: 'top5' as const,
-          heading: asString(raw.heading)?.trim().slice(0, 80) || 'TOP 5 ALBUMS',
+          // Missing heading → default; explicit "" or whitespace stays empty so it can hide the heading.
+          heading: rawHeading === undefined ? 'TOP 5 ALBUMS' : rawHeading.trim().slice(0, 80),
           items: items.length > 0 ? items : createEmptyTop5Items(5),
           backgroundImage,
           watermarkOpacity: normalizeWatermark(raw.watermarkOpacity, 0.12),

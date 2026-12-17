@@ -22,8 +22,8 @@ Built with **Electron, React, TypeScript, Tailwind CSS and `html-to-image`**. Ev
 ## Features
 
 - **Five editorial templates**, each with a live thumbnail and an always-mounted 1:1 export stage:
-  - **Cover / Title** — oversized stacked Anton headline, arc glow, optional dimmed backdrop photo.
-  - **Single Album Showcase** — centred square cover, blurred oversized cover watermark, album title and accent artist name.
+  - **Cover / Title** — oversized stacked Anton headline, arc glow, optional dimmed backdrop photo with its own opacity control.
+  - **Single Album Showcase** — centred square cover, blurred oversized cover watermark, optional custom backdrop image, album title and accent artist name.
   - **Editorial Release / Portrait** — full-bleed photo, date label, auto-fitting headline and project-branded footer.
   - **Featured Hero** — monochrome concert hero photo, cover thumbnail, genre/country line, **HYPE** pill and **PROJECTION** score pill.
   - **Top 5 Ranking** — five compact ranked rows with cover art, title, artist, metadata, hype badge and projection badge over a faint watermark.
@@ -36,7 +36,7 @@ Built with **Electron, React, TypeScript, Tailwind CSS and `html-to-image`**. Ev
   - **Export slide** writes the active slide as `slide-NN.png`.
   - **Export carousel** writes the whole deck in order as `slide-01.png`, `slide-02.png`, …
   - Output is always **1080 × 1350** with bundled **Anton** and **Inter** font files embedded as data URLs, so exports look identical on any machine.
-- **Project persistence**: Save/Load `.json` files, Copy JSON to the clipboard, and automatic local autosave to IndexedDB so closing the app does not lose your work.
+- **Project persistence**: Save/Load `.json` files, Copy JSON to the clipboard, start a fresh **New project** (a one-slide blank deck that keeps your year, brand and accent) or restore the six-slide demo, and automatic local autosave to IndexedDB so closing the app does not lose your work.
 - **Batch metadata import**: paste or upload a JSON array of albums and generate slides in bulk — one Single Album slide per album, grouped Top 5 ranking slides, or replace the albums inside an existing Top 5 slide.
 - **Polished studio UI**: dark charcoal base, subtle purple glows, accessible controls, toast notifications, responsive layout, and keyboard shortcuts.
 
@@ -67,7 +67,17 @@ npm run package:dir   # unpacked app in release/<platform>-unpacked
 npm run package       # installer: NSIS on Windows, DMG on macOS, AppImage on Linux
 ```
 
-Packaging uses **electron-builder** with the app icon in `build/icon.png`. Build each platform on its own OS (cross-compiling installers is not configured).
+Packaging uses **electron-builder** with the app icon in `build/icon.png` (macOS/Linux and runtime window icon) and `build/icon.ico` (multi-resolution Windows executable and shortcut icon). Build each platform on its own OS (cross-compiling installers is not configured).
+
+### Desktop shortcut (Windows)
+
+```bash
+npm run shortcut
+```
+
+Creates the packaged app and places an **Albums Collector Studio** shortcut on the current user's desktop with the app icon. The app itself is installed per-user to `%LOCALAPPDATA%\Programs\Albums Collector Studio` (not inside the repository), so the shortcut keeps working after build folders and caches are cleaned. Re-run `npm run shortcut` after updating the project to refresh the installed copy and shortcut.
+
+The helper is `scripts/create-desktop-shortcut.mjs`: it copies `release/win-unpacked` to the per-user Programs folder and writes the `.lnk` with `TargetPath`/`WorkingDirectory` pointing at `Albums Collector Studio.exe` (the shortcut always opens the latest installed build).
 
 > In browsers (`npm run dev:web`) the app still runs as a web preview and falls back to browser downloads, but the full desktop experience — native save/open dialogs, carousel folder export and native clipboard — requires Electron.
 
@@ -77,11 +87,12 @@ Packaging uses **electron-builder** with the app icon in `build/icon.png`. Build
 
 | Area | What you can do |
 | --- | --- |
-| **Toolbar** | Rename the project, see slide count, Save / Load project JSON, Copy JSON, Batch import metadata, Export carousel, Export slide. Export buttons show live progress (`Exporting 3/6`) and lock while rendering. |
+| **Toolbar** | Rename the project (the window title follows it), see slide count, start a **New project** (blank deck or demo), Save / Load project JSON, Copy JSON, Batch import metadata, Export carousel, Export slide. Export buttons show live progress (`Exporting 3/6`) and lock while rendering. |
 | **Left sidebar** | Reorder the deck (drag a card, or focus its select button and use `Alt+↑` / `Alt+↓`), duplicate (`Alt+D`), delete (`Alt+Delete` / `Alt+Backspace`), and edit project-wide Brand name, Year and Accent color. |
 | **Centre workspace** | Live scaled preview of the selected slide at 1080 × 1350. Use the round side arrows, bottom dots, or `←` / `→` to move between slides. |
 | **Right inspector** | Edits the selected slide only. Cover headlines and editorial headlines are one line per row and auto-fit to the canvas. Top 5 items expand one at a time to edit cover, billing, metadata, hype, projection, and can be added/removed up to five. |
 | **Template gallery** | Opened by **Add slide**. Pick one of five templates with a live sample preview; double-click a card or press **Add … slide** to append it. New slides inherit the current project settings. |
+| **New project dialog** | Opened from **New** in the toolbar. Starts a blank one-slide project (Cover template; keeps Year, Brand name and Accent color) or restores the bundled six-slide demo project. |
 
 Edits update the preview and autosave to this device (IndexedDB `albums-collector-studio`). The first launch opens a six-slide demo project using every template; your autosaved workspace is restored on the next launch.
 
@@ -153,7 +164,7 @@ Use **Save** to write a project file and **Load** to open it. The loader is forg
       "type": "cover",
       "headline": "THE BEST\nROCK\nALBUMS\nOF THE YEAR",
       "backgroundImage": "data:image/jpeg;base64,...",
-      "watermarkOpacity": 0.14
+      "watermarkOpacity": 0.26
     },
     {
       "id": "showcase-american-football",
@@ -217,7 +228,7 @@ Use **Save** to write a project file and **Load** to open it. The loader is forg
 
 - `hype`: `"VERY LOW"`, `"LOW"`, `"MODERATE"` or `"HIGH"` (aliases like `very_low`, `medium` and `mid` are normalised).
 - `projection`: integer 1–100. Strings such as `"84%"` are accepted and clamped.
-- `watermarkOpacity`: `0` disables the watermark; the inspector slider ranges from `0.04` to `0.38`, and the loader clamps values to `0`–`0.6`.
+- `watermarkOpacity`: `0` disables the watermark. Template watermarks use a `0.04`–`0.38` slider; the Cover backdrop image has its own `0.04`–`0.5` opacity slider. Both values are applied directly as the rendered opacity, and the loader clamps values to `0`–`0.6`. Without a backdrop photo, the Cover slide uses the dark arc-glow background instead.
 - Image fields accept data URLs or `https://` URLs.
 
 `Load` expects a project object; if you paste a project file into **Batch import**, it detects that and points you to **Load** instead.
@@ -298,12 +309,16 @@ src/
     Inspector.tsx         Contextual editor for all five templates
     TemplatePicker.tsx    Add-slide gallery with live sample previews
     BatchImportModal.tsx  Metadata paste/upload, validation preview and modes
+    NewProjectModal.tsx   Blank project / restore demo confirmation dialog
     ExportStage.tsx       Off-screen 1:1 export renderer
     slides/               SlideCanvas, SlideChrome, 5 template components, shared layers, fit.ts
     ui/                   Modal, fields, ImageDropzone, Toasts
 tests/                    Vitest unit + server-rendered slide tests
 scripts/e2e-smoke.mjs     Playwright-for-Electron end-to-end smoke test
-build/icon.png            1024 × 1024 app icon used by electron-builder and Electron
+scripts/create-desktop-shortcut.mjs
+                          Windows per-user install + desktop shortcut helper (`npm run shortcut`)
+build/icon.png            1024 × 1024 app icon used by electron-builder (macOS/Linux) and Electron
+build/icon.ico            Multi-resolution Windows app/shortcut icon
 docs/screenshots/         README screenshots
 ```
 
@@ -318,7 +333,7 @@ docs/screenshots/         README screenshots
 ## Testing
 
 ```bash
-npm test              # Vitest: 66 unit + rendered-markup tests
+npm test              # Vitest: 71 unit + rendered-markup tests
 npm run test:e2e      # end-to-end Electron smoke test (run `npm run build` first)
 npm run typecheck     # tsc --noEmit for renderer + electron projects
 ```
@@ -342,6 +357,7 @@ npm run typecheck     # tsc --noEmit for renderer + electron projects
 6. Changes year, brand name and accent color, checking `--accent-rgb` and live preview text.
 7. Batch imports invalid JSON, seven Top 5 albums, a Replace Top 5 batch and one Single Album slide.
 8. Stubs only the native dialogs and exercises the real Electron IPC pipeline: single slide PNG, eight-slide carousel export (verifying PNG dimensions 1080 × 1350 and sequential names), Save/Load/Copy project JSON, `Ctrl+S`, and IndexedDB autosave across an app restart.
+9. Opens the **New project** dialog: starts a blank one-slide project (keeping the year, brand and accent), then restores the bundled six-slide demo project.
 
 Test artifacts (screenshots and exported QA slides) are written to `.artifacts/e2e/` (gitignored); temporary user-data and export folders are removed automatically.
 
