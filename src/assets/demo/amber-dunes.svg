@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6c9a8"/>
+      <stop offset="0.45" stop-color="#ef9d6e"/>
+      <stop offset="1" stop-color="#bd5a36"/>
+    </linearGradient>
+    <radialGradient id="sunglow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff7dd" stop-opacity="0.95"/>
+      <stop offset="0.55" stop-color="#ffe0a8" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffd193" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="dune1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9834c"/>
+      <stop offset="1" stop-color="#b45f34"/>
+    </linearGradient>
+    <linearGradient id="dune2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a84f2f"/>
+      <stop offset="1" stop-color="#7a3223"/>
+    </linearGradient>
+    <linearGradient id="dune3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#55201b"/>
+      <stop offset="1" stop-color="#2d1112"/>
+    </linearGradient>
+    <filter id="noise" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.86" numOctaves="3" seed="6" stitchTiles="stitch" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.13 0"/>
+    </filter>
+  </defs>
+
+  <rect width="1000" height="1000" fill="url(#sky)"/>
+  <circle cx="678" cy="330" r="260" fill="url(#sunglow)"/>
+  <circle cx="678" cy="330" r="118" fill="#fff0cb"/>
+  <circle cx="678" cy="330" r="142" fill="none" stroke="#fff3d8" stroke-width="1.4" opacity="0.55"/>
+
+  <!-- thin cloud bands -->
+  <g fill="#ffe3c6" opacity="0.35">
+    <rect x="80" y="250" width="330" height="8" rx="4"/>
+    <rect x="150" y="274" width="200" height="6" rx="3"/>
+    <rect x="540" y="520" width="380" height="7" rx="3.5"/>
+  </g>
+
+  <!-- layered dunes -->
+  <path d="M0 588 C 160 536 288 592 430 628 C 584 666 710 594 1000 544 L1000 1000 L0 1000 Z" fill="url(#dune1)"/>
+  <path d="M0 700 C 190 610 360 706 548 744 C 722 780 856 684 1000 640 L1000 1000 L0 1000 Z" fill="url(#dune2)"/>
+  <path d="M0 830 C 220 716 438 828 626 846 C 802 864 910 786 1000 756 L1000 1000 L0 1000 Z" fill="url(#dune3)"/>
+  <path d="M0 944 C 246 866 462 924 652 930 C 838 936 934 894 1000 880 L1000 1000 L0 1000 Z" fill="#190c0e"/>
+
+  <!-- ridge highlights -->
+  <g fill="none" stroke="#ffd5a0" stroke-linecap="round" opacity="0.5">
+    <path d="M0 588 C 160 536 288 592 430 628 C 584 666 710 594 1000 544" stroke-width="2.5"/>
+    <path d="M0 700 C 190 610 360 706 548 744 C 722 780 856 684 1000 640" stroke-width="2"/>
+  </g>
+
+  <!-- tiny traveller -->
+  <g fill="#1c0d0f">
+    <circle cx="316" cy="738" r="8"/>
+    <path d="M309 748 h14 l6 38 h-10 l-3 44 h-7 l-1 -36 l-3 36 h-7 l2 -44 l-4 -38 z"/>
+    <path d="M322 752 l16 26" stroke="#1c0d0f" stroke-width="4" stroke-linecap="round"/>
+  </g>
+
+  <g fill="#fff5e6" font-family="'Helvetica Neue', Arial, sans-serif">
+    <text x="84" y="128" font-size="24" font-weight="700" letter-spacing="11">NORA VALE</text>
+    <text x="86" y="162" font-size="17" font-weight="500" letter-spacing="8" opacity="0.78">AMBER DUNES</text>
+  </g>
+
+  <rect width="1000" height="1000" filter="url(#noise)" opacity="0.62" style="mix-blend-mode: soft-light"/>
+</svg>

@@ -1,0 +1,95 @@
+export const HYPE_LEVELS = ['VERY LOW', 'LOW', 'MODERATE', 'HIGH'] as const;
+export type HypeLevel = (typeof HYPE_LEVELS)[number];
+
+export const SLIDE_TYPES = ['cover', 'showcase', 'editorial', 'featured', 'top5'] as const;
+export type SlideType = (typeof SLIDE_TYPES)[number];
+
+export const CANVAS_WIDTH = 1080;
+export const CANVAS_HEIGHT = 1350;
+
+export interface ProjectSettings {
+  year: string;
+  brandName: string;
+  accentColor: string;
+}
+
+export interface SlideBase {
+  id: string;
+  /** Optional photo used by photo-led templates, or as a dimmed backdrop on dark templates. */
+  backgroundImage?: string;
+  /** 0 disables the blurred backdrop watermark. */
+  watermarkOpacity?: number;
+}
+
+/** 1. Cover / title slide with an oversized stacked headline. */
+export interface CoverSlide extends SlideBase {
+  type: 'cover';
+  headline: string;
+}
+
+/** 2. Single album showcase with a centred cover and blurred backdrop. */
+export interface ShowcaseSlide extends SlideBase {
+  type: 'showcase';
+  title: string;
+  artist: string;
+  coverImage?: string;
+}
+
+/** 3. Full-bleed editorial portrait / new release announcement. */
+export interface EditorialSlide extends SlideBase {
+  type: 'editorial';
+  dateLabel: string;
+  headline: string;
+}
+
+/** 4. Full-bleed featured hero with bottom info bar. */
+export interface FeaturedSlide extends SlideBase {
+  type: 'featured';
+  artist: string;
+  title: string;
+  coverImage?: string;
+  genre: string;
+  country: string;
+  hype: HypeLevel;
+  projection: number;
+}
+
+export interface Top5Item {
+  id: string;
+  title: string;
+  artist: string;
+  coverImage?: string;
+  genre: string;
+  country: string;
+  hype: HypeLevel;
+  projection: number;
+}
+
+/** 5. Compact ranked list of five albums. */
+export interface Top5Slide extends SlideBase {
+  type: 'top5';
+  heading?: string;
+  items: Top5Item[];
+}
+
+export type Slide = CoverSlide | ShowcaseSlide | EditorialSlide | FeaturedSlide | Top5Slide;
+
+export interface Project {
+  version: 1;
+  name: string;
+  settings: ProjectSettings;
+  slides: Slide[];
+}
+
+export interface BatchImportAlbum {
+  artist: string;
+  title: string;
+  coverImage?: string;
+  backgroundImage?: string;
+  genre?: string;
+  country?: string;
+  hype?: HypeLevel;
+  projection?: number;
+}
+
+export type BatchImportMode = 'showcases' | 'top5' | 'replace-top5';

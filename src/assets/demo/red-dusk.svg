@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.15" y2="1">
+      <stop offset="0" stop-color="#6f1a1a"/>
+      <stop offset="0.42" stop-color="#b83426"/>
+      <stop offset="0.76" stop-color="#d65532"/>
+      <stop offset="1" stop-color="#4b1214"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.27" cy="0.4" r="0.66">
+      <stop offset="0" stop-color="#ffab67" stop-opacity="0.85"/>
+      <stop offset="0.32" stop-color="#ef6c38" stop-opacity="0.38"/>
+      <stop offset="1" stop-color="#9c241b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="vignette" cx="0.5" cy="0.45" r="0.78">
+      <stop offset="0.58" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#180606" stop-opacity="0.72"/>
+    </radialGradient>
+    <filter id="noise" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="11" stitchTiles="stitch" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.16 0"/>
+    </filter>
+  </defs>
+
+  <rect width="1000" height="1000" fill="url(#sky)"/>
+  <rect width="1000" height="1000" fill="url(#glow)"/>
+
+  <circle cx="272" cy="388" r="54" fill="#ffd489" opacity="0.14"/>
+  <circle cx="272" cy="388" r="31" fill="#ffd489"/>
+  <circle cx="265" cy="381" r="10" fill="#ffe7b0" opacity="0.7"/>
+
+  <!-- distant tree line -->
+  <path d="M0 820 Q 110 770 210 815 T 410 800 T 600 825 T 790 790 T 1000 825 L1000 1000 L0 1000 Z" fill="#3c1214" opacity="0.85"/>
+  <g fill="none" stroke="#4a1517" stroke-linecap="round" opacity="0.8">
+    <path d="M80 1000 C 75 900 95 860 70 800 M78 880 C 50 850 40 830 22 805 M84 900 C 110 865 135 845 155 825" stroke-width="10"/>
+    <path d="M185 1000 C 180 930 200 890 185 840 M190 915 C 160 890 150 870 135 850 M193 905 C 220 875 240 865 262 845" stroke-width="8"/>
+    <path d="M470 1000 C 470 900 500 850 540 800 M490 920 C 460 890 450 860 440 820 M505 880 C 540 850 560 830 590 805" stroke-width="11"/>
+  </g>
+
+  <!-- bare foreground branches -->
+  <g fill="none" stroke="#1b0b0f" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M842 1015 C 836 850 806 700 766 548 C 748 480 730 420 696 352" stroke-width="28"/>
+    <path d="M792 726 C 720 628 652 566 558 508" stroke-width="14"/>
+    <path d="M774 632 C 824 548 872 496 928 452" stroke-width="11"/>
+    <path d="M752 548 C 686 490 644 434 612 366" stroke-width="8"/>
+    <path d="M732 458 C 764 394 810 344 854 302" stroke-width="6"/>
+    <path d="M684 598 C 624 592 570 576 520 540" stroke-width="6"/>
+    <path d="M854 500 C 894 512 938 502 988 470" stroke-width="6"/>
+    <path d="M808 566 C 856 576 904 566 954 550" stroke-width="5"/>
+    <path d="M700 430 C 672 412 642 390 620 360" stroke-width="4"/>
+    <path d="M714 400 C 736 350 748 318 748 280" stroke-width="4"/>
+    <path d="M674 350 C 676 316 690 288 714 262" stroke-width="3.5"/>
+    <path d="M914 460 C 928 428 956 406 984 390" stroke-width="3.5"/>
+    <path d="M896 520 C 920 488 950 474 980 462" stroke-width="3"/>
+    <path d="M636 566 C 612 536 594 510 588 482" stroke-width="4"/>
+    <path d="M600 534 C 568 530 540 518 520 498" stroke-width="3"/>
+    <path d="M840 455 C 864 454 886 440 900 420" stroke-width="3"/>
+    <path d="M646 450 C 618 446 592 430 576 408" stroke-width="2.6"/>
+    <path d="M570 1000 C 572 896 596 810 648 722 C 678 672 698 620 702 548" stroke-width="17"/>
+    <path d="M632 754 C 586 696 540 662 484 632" stroke-width="7"/>
+    <path d="M668 700 C 710 652 754 622 808 602" stroke-width="6"/>
+    <path d="M690 622 C 656 582 636 544 624 500" stroke-width="4"/>
+    <path d="M500 640 C 470 620 444 592 428 560" stroke-width="3"/>
+    <path d="M770 634 C 800 610 830 598 862 596" stroke-width="3"/>
+    <path d="M342 1010 C 340 910 312 840 268 770 C 246 734 232 700 222 660" stroke-width="13"/>
+    <path d="M286 800 C 250 792 220 774 196 748" stroke-width="5"/>
+    <path d="M262 760 C 300 726 330 704 368 690" stroke-width="4"/>
+    <path d="M230 682 C 208 654 200 628 200 600" stroke-width="3"/>
+    <path d="M310 870 C 340 808 386 768 440 738" stroke-width="6"/>
+  </g>
+
+  <!-- tiny silhouettes on the ridge -->
+  <g fill="#1b0b0f">
+    <path d="M128 809 l7 -25 l7 25 z"/>
+    <path d="M150 808 l9 -32 l9 32 z"/>
+    <path d="M182 810 l6 -21 l6 21 z"/>
+    <path d="M430 803 l8 -28 l8 28 z"/>
+  </g>
+
+  <!-- title on the artwork -->
+  <g fill="#fff7ec" font-family="'Helvetica Neue', Arial, sans-serif" font-weight="500">
+    <text x="588" y="420" font-size="62" letter-spacing="4">american</text>
+    <text x="588" y="480" font-size="62" letter-spacing="4">football</text>
+  </g>
+
+  <rect width="1000" height="1000" fill="url(#vignette)"/>
+  <rect width="1000" height="1000" filter="url(#noise)" opacity="0.68" style="mix-blend-mode: soft-light"/>
+</svg>

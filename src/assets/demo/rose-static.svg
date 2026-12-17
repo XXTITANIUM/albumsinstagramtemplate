@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff8f86"/>
+      <stop offset="0.5" stop-color="#ef4f6d"/>
+      <stop offset="1" stop-color="#9a1d55"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.52" cy="0.38" r="0.48">
+      <stop offset="0" stop-color="#ffd7b8" stop-opacity="0.85"/>
+      <stop offset="0.5" stop-color="#ffb0a1" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#ff8a8a" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(22)">
+      <circle cx="3.5" cy="3.5" r="2.6" fill="#3a0f2a"/>
+      <circle cx="10.5" cy="10.5" r="2.6" fill="#3a0f2a"/>
+    </pattern>
+    <filter id="noise" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" seed="21" stitchTiles="stitch" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.15 0"/>
+    </filter>
+  </defs>
+
+  <rect width="1000" height="1000" fill="url(#bg)"/>
+  <rect width="1000" height="1000" fill="url(#halo)"/>
+
+  <!-- concentric motion rings -->
+  <g fill="none" stroke="#ffd2c5" opacity="0.28">
+    <circle cx="520" cy="410" r="260" stroke-width="2"/>
+    <circle cx="520" cy="410" r="326" stroke-width="1.5"/>
+    <circle cx="520" cy="410" r="396" stroke-width="1.2"/>
+    <circle cx="520" cy="410" r="468" stroke-width="1"/>
+  </g>
+
+  <!-- halftone sun -->
+  <circle cx="566" cy="340" r="230" fill="url(#dots)" opacity="0.55"/>
+
+  <!-- sculptural bust silhouette -->
+  <g fill="#2a0c25">
+    <path d="M540 150 C 432 150 352 238 352 356 C 352 442 396 520 468 558 L 468 636 C 358 684 246 758 202 1000 L 866 1000 C 842 792 742 682 624 632 L 622 562 C 704 520 748 446 744 352 C 738 230 650 150 540 150 Z"/>
+  </g>
+  <!-- rim light -->
+  <path d="M624 176 C 706 230 754 314 738 412 C 726 488 688 536 636 566 L 636 628" fill="none" stroke="#ffc7ac" stroke-width="9" stroke-linecap="round" opacity="0.82"/>
+  <path d="M468 558 L 468 632 C 380 670 292 730 242 842" fill="none" stroke="#ffae9c" stroke-width="5" stroke-linecap="round" opacity="0.6"/>
+  <!-- visor -->
+  <path d="M430 332 C 498 300 610 300 686 344 L 674 386 C 606 352 512 352 446 378 Z" fill="#ff8a7e" opacity="0.85"/>
+  <path d="M446 378 C 512 352 606 352 674 386" fill="none" stroke="#2a0c25" stroke-width="8"/>
+
+  <!-- halftone shading on bust -->
+  <path d="M202 1000 C 246 758 358 684 468 636 L 468 840 C 390 880 330 940 308 1000 Z" fill="url(#dots)" opacity="0.35"/>
+  <path d="M866 1000 C 842 792 742 682 624 632 L 624 836 C 704 884 770 944 798 1000 Z" fill="url(#dots)" opacity="0.5"/>
+
+  <g fill="#fff1e6" font-family="'Helvetica Neue', Arial, sans-serif">
+    <text x="76" y="104" font-size="24" font-weight="700" letter-spacing="10">MIRA SOL</text>
+    <text x="76" y="138" font-size="17" font-weight="500" letter-spacing="8" opacity="0.82">ROSE STATIC</text>
+    <text x="922" y="922" text-anchor="end" font-size="18" font-weight="600" letter-spacing="7" opacity="0.82">DELUXE / 2026</text>
+  </g>
+
+  <rect width="1000" height="1000" filter="url(#noise)" opacity="0.65" style="mix-blend-mode: soft-light"/>
+</svg>

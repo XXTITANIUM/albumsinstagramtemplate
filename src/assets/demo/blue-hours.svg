@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1ecdf"/>
+      <stop offset="1" stop-color="#ddd6c6"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2443c7"/>
+      <stop offset="1" stop-color="#142887"/>
+    </linearGradient>
+    <filter id="noise" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" stitchTiles="stitch" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.13 0"/>
+    </filter>
+  </defs>
+
+  <rect width="1000" height="1000" fill="url(#paper)"/>
+
+  <!-- thin architectural guides -->
+  <g stroke="#1a1b22" stroke-width="1.4" opacity="0.35">
+    <path d="M100 0 V1000"/><path d="M900 0 V1000"/><path d="M0 100 H1000"/><path d="M0 912 H1000"/>
+    <path d="M0 100 L1000 912" opacity="0.35"/>
+  </g>
+
+  <!-- cobalt arch -->
+  <path d="M150 900 V484 C150 292 306 136 498 136 C690 136 846 292 846 484 V900 Z" fill="url(#blue)"/>
+  <path d="M242 900 V512 C242 372 356 258 496 258 C636 258 750 372 750 512 V900 Z" fill="url(#paper)"/>
+  <path d="M334 900 V548 C334 454 408 380 502 380 C596 380 670 454 670 548 V900 Z" fill="#e4572e"/>
+  <circle cx="502" cy="660" r="76" fill="url(#paper)"/>
+
+  <!-- offset black bars -->
+  <rect x="742" y="152" width="158" height="34" fill="#15161c"/>
+  <rect x="742" y="198" width="92" height="12" fill="#15161c"/>
+  <rect x="100" y="812" width="50" height="50" fill="#15161c"/>
+
+  <!-- typography -->
+  <g fill="#15161c" font-family="'Arial Black', Impact, sans-serif">
+    <text x="100" y="202" font-size="92" font-weight="900" letter-spacing="-4">BLUE</text>
+    <text x="100" y="286" font-size="92" font-weight="900" letter-spacing="-4">HOURS</text>
+  </g>
+  <text x="900" y="890" text-anchor="end" fill="#f1ecdf" font-family="'Helvetica Neue', Arial, sans-serif" font-size="23" font-weight="700" letter-spacing="6">MIDNIGHT EDITION</text>
+  <text x="906" y="172" text-anchor="middle" fill="#f1ecdf" font-family="'Helvetica Neue', Arial, sans-serif" font-size="20" font-weight="700" transform="rotate(90 906 172)" letter-spacing="6">2026</text>
+
+  <rect width="1000" height="1000" filter="url(#noise)" opacity="0.55"/>
+  <rect x="16" y="16" width="968" height="968" fill="none" stroke="#15161c" stroke-width="2" opacity="0.5"/>
+</svg>

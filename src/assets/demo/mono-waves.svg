@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    <filter id="noise" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" stitchTiles="stitch" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.12 0"/>
+    </filter>
+  </defs>
+
+  <rect width="1000" height="1000" fill="#0b0b0d"/>
+
+  <!-- concentric arcs left -->
+  <g fill="none" stroke="#f4f1e9" stroke-linecap="round">
+    <circle cx="56" cy="512" r="352" stroke-width="3"/>
+    <circle cx="56" cy="512" r="292" stroke-width="3"/>
+    <circle cx="56" cy="512" r="232" stroke-width="3"/>
+    <circle cx="56" cy="512" r="172" stroke-width="3"/>
+    <circle cx="56" cy="512" r="112" stroke-width="3"/>
+    <circle cx="56" cy="512" r="52" stroke-width="3"/>
+  </g>
+
+  <!-- offset concentric arcs right -->
+  <g fill="none" stroke="#f4f1e9" stroke-linecap="round" opacity="0.92">
+    <circle cx="944" cy="512" r="352" stroke-width="3"/>
+    <circle cx="944" cy="512" r="292" stroke-width="3"/>
+    <circle cx="944" cy="512" r="232" stroke-width="3"/>
+    <circle cx="944" cy="512" r="172" stroke-width="3"/>
+    <circle cx="944" cy="512" r="112" stroke-width="3"/>
+    <circle cx="944" cy="512" r="52" stroke-width="3"/>
+  </g>
+
+  <!-- central waveform -->
+  <g fill="#0b0b0d">
+    <rect x="0" y="396" width="1000" height="18"/>
+    <rect x="0" y="448" width="1000" height="12"/>
+    <rect x="0" y="490" width="1000" height="44"/>
+    <rect x="0" y="564" width="1000" height="12"/>
+    <rect x="0" y="602" width="1000" height="18"/>
+  </g>
+  <circle cx="500" cy="512" r="146" fill="#0b0b0d" stroke="#f4f1e9" stroke-width="3"/>
+  <circle cx="500" cy="512" r="88" fill="#f4f1e9"/>
+  <circle cx="500" cy="512" r="34" fill="#0b0b0d"/>
+  <path d="M388 512 H612" stroke="#0b0b0d" stroke-width="18"/>
+  <path d="M500 394 V630" stroke="#0b0b0d" stroke-width="18"/>
+
+  <!-- tick marks -->
+  <g stroke="#f4f1e9" stroke-width="2" opacity="0.55">
+    <path d="M120 890 H880"/><path d="M120 906 H880"/>
+    <path d="M130 900 V940"/><path d="M180 900 V928"/><path d="M230 900 V940"/><path d="M280 900 V928"/><path d="M330 900 V940"/><path d="M380 900 V928"/><path d="M430 900 V940"/><path d="M480 900 V928"/><path d="M530 900 V940"/><path d="M580 900 V928"/><path d="M630 900 V940"/><path d="M680 900 V928"/><path d="M730 900 V940"/><path d="M780 900 V928"/><path d="M830 900 V940"/><path d="M870 900 V928"/>
+  </g>
+
+  <g fill="#f4f1e9" font-family="'Helvetica Neue', Arial, sans-serif">
+    <text x="70" y="92" font-size="24" font-weight="700" letter-spacing="9">PAPER TIDES</text>
+    <text x="70" y="124" font-size="16" font-weight="500" letter-spacing="7" opacity="0.7">MONO WAVES</text>
+    <text x="930" y="92" text-anchor="end" font-size="16" font-weight="600" letter-spacing="5" opacity="0.7">SIDE A / 33 RPM</text>
+  </g>
+
+  <rect width="1000" height="1000" filter="url(#noise)" opacity="0.55" style="mix-blend-mode: soft-light"/>
+</svg>
