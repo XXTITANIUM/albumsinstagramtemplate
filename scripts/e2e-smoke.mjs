@@ -1,0 +1,601 @@
+#!/usr/bin/env node
+/**
+ * End-to-end smoke test for Albums Collector Studio.
+ *
+ * Drives the built Electron app with Playwright (no test runner needed):
+ *   npm run build && npm run test:e2e
+ *
+ * Native file dialogs are stubbed in the main process so exports, saves and
+ * project loads land in a throwaway temp folder that is removed afterwards.
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { _electron as electron } from 'playwright-core';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const screenshotsDir = path.join(root, '.artifacts', 'e2e');
+
+function ensureBuilt() {
+  const missing = ['dist/index.html', 'dist-electron/main.js', 'dist-electron/preload.js'].filter(
+    (relative) => !fs.existsSync(path.join(root, relative)),
+  );
+  if (missing.length > 0) {
+    console.error(`Missing build output: ${missing.join(', ')}. Run "npm run build" first.`);
+    process.exit(1);
+  }
+}
+
+const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'albums-studio-e2e-'));
+const userDataDir = path.join(tempRoot, 'user-data');
+const outDir = path.join(tempRoot, 'exports');
+const carouselDir = path.join(outDir, 'carousel');
+const projectFile = path.join(outDir, 'year-in-review-2026.json');
+fs.mkdirSync(outDir, { recursive: true });
+fs.rmSync(screenshotsDir, { recursive: true, force: true });
+fs.mkdirSync(screenshotsDir, { recursive: true });
+
+const pageErrors = [];
+
+async function launchApp() {
+  const app = await electron.launch({
+    args: [root],
+    cwd: root,
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      ALBUMS_STUDIO_USER_DATA: userDataDir,
+    },
+  });
+  const page = await app.firstWindow({ timeout: 40_000 });
+  page.on('pageerror', (error) => {
+    pageErrors.push(error.message);
+    console.error('[pageerror]', error.message);
+  });
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      pageErrors.push(message.text());
+      console.error('[console.error]', message.text());
+    }
+  });
+  await page.waitForSelector('[data-preview-frame] [data-slide-canvas]', { timeout: 40_000 });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  return { app, page };
+}
+
+const cardLocator = (page) => page.locator('[data-slide-card]');
+const inspectorLocator = (page) => page.locator('[aria-label="Slide inspector"]');
+const previewCanvas = (page) => page.locator('[data-preview-frame] [data-slide-canvas]');
+
+async function slideCount(page) {
+  return cardLocator(page).count();
+}
+
+async function waitForSlideCount(page, expected, timeout = 15_000) {
+  await page.waitForFunction(
+    (count) => document.querySelectorAll('[data-slide-card]').length === count,
+    expected,
+    { timeout },
+  );
+}
+
+async function waitForInspectorSlide(page, index1Based, total) {
+  const label = `SLIDE ${String(index1Based).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
+  await page.waitForFunction(
+    (text) => document.querySelector('[aria-label="Slide inspector"]')?.textContent?.includes(text),
+    label,
+    { timeout: 10_000 },
+  );
+}
+
+async function waitForPreviewText(page, text, timeout = 10_000) {
+  await page.waitForFunction(
+    (needle) => {
+      const canvas = document.querySelector('[data-preview-frame] [data-slide-canvas]');
+      return Boolean(canvas && (canvas.textContent || '').includes(needle));
+    },
+    text,
+    { timeout },
+  );
+}
+
+async function waitForToast(page, pattern, timeout = 120_000) {
+  await page.waitForFunction(
+    ({ source, flags }) => {
+      const regex = new RegExp(source, flags);
+      return [...document.querySelectorAll('[role="status"], [role="alert"]')].some((node) =>
+        regex.test(node.textContent || ''),
+      );
+    },
+    { source: pattern.source, flags: pattern.flags },
+    { timeout },
+  );
+}
+
+async function clearToasts(page) {
+  const buttons = page.locator('[aria-label="Dismiss notification"]');
+  const count = await buttons.count();
+  for (let index = count - 1; index >= 0; index -= 1) {
+    await buttons.nth(index).click({ timeout: 2000 }).catch(() => undefined);
+  }
+  await page.waitForFunction(
+    () => document.querySelectorAll('[role="status"], [role="alert"]').length === 0,
+    null,
+    { timeout: 5000 },
+  );
+}
+
+async function selectSlide(page, index) {
+  const total = await slideCount(page);
+  await cardLocator(page)
+    .nth(index)
+    .locator('button[aria-label^="Select slide"]')
+    .click();
+  await waitForInspectorSlide(page, index + 1, total);
+}
+
+async function dragCard(page, fromIndex, toIndex) {
+  await page.evaluate(
+    ({ from }) => {
+      const cards = [...document.querySelectorAll('[data-slide-card]')];
+      window.__e2eDragData = new DataTransfer();
+      cards[from].dispatchEvent(
+        new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: window.__e2eDragData }),
+      );
+    },
+    { from: fromIndex },
+  );
+  await page.waitForTimeout(80);
+  await page.evaluate(
+    ({ to }) => {
+      const cards = [...document.querySelectorAll('[data-slide-card]')];
+      cards[to].dispatchEvent(
+        new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: window.__e2eDragData }),
+      );
+      cards[to].dispatchEvent(
+        new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: window.__e2eDragData }),
+      );
+    },
+    { to: toIndex },
+  );
+  await page.waitForTimeout(120);
+  await page.evaluate(
+    ({ from, to }) => {
+      const cards = [...document.querySelectorAll('[data-slide-card]')];
+      cards[to].dispatchEvent(
+        new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: window.__e2eDragData }),
+      );
+      cards[from].dispatchEvent(
+        new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: window.__e2eDragData }),
+      );
+      delete window.__e2eDragData;
+    },
+    { from: fromIndex, to: toIndex },
+  );
+  await page.waitForTimeout(150);
+}
+
+function readPngInfo(filePath) {
+  assert.ok(fs.existsSync(filePath), `Expected PNG at ${filePath}`);
+  const buffer = fs.readFileSync(filePath);
+  assert.ok(buffer.length > 10_000, `${path.basename(filePath)} is suspiciously small (${buffer.length} bytes)`);
+  assert.equal(buffer.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `${filePath} is not a PNG`);
+  return {
+    width: buffer.readUInt32BE(16),
+    height: buffer.readUInt32BE(20),
+    bitDepth: buffer[24],
+    colorType: buffer[25],
+    bytes: buffer.length,
+  };
+}
+
+function assertPng1080x1350(filePath) {
+  const info = readPngInfo(filePath);
+  assert.equal(info.width, 1080, `${path.basename(filePath)} width`);
+  assert.equal(info.height, 1350, `${path.basename(filePath)} height`);
+  assert.equal(info.bitDepth, 8, `${path.basename(filePath)} bit depth`);
+  return info;
+}
+
+let app;
+let page;
+
+try {
+  ensureBuilt();
+  console.log('1. Launching the built Electron app with isolated user data…');
+  ({ app, page } = await launchApp());
+
+  assert.equal(await page.title(), 'Albums Collector Studio');
+  assert.equal(await slideCount(page), 6, 'demo project starts with six slides');
+  await waitForInspectorSlide(page, 1, 6);
+  assert.equal(await previewCanvas(page).getAttribute('data-slide-canvas'), 'cover');
+
+  const fonts = await page.evaluate(() => ({
+    anton: document.fonts.check('16px Anton'),
+    inter: document.fonts.check('16px Inter'),
+    canvases: document.querySelectorAll('[data-slide-canvas]').length,
+  }));
+  assert.equal(fonts.anton, true, 'Anton display font is bundled and available offline');
+  assert.equal(fonts.inter, true, 'Inter UI font is bundled and available offline');
+  assert.ok(fonts.canvases >= 6, 'every slide renders on the export stage');
+
+  const toolbar = page.locator('header').first();
+  for (const label of [
+    'Save project as JSON',
+    'Load project from JSON',
+    'Copy project JSON',
+    'Batch import JSON metadata',
+  ]) {
+    assert.equal(await toolbar.getByRole('button', { name: label }).count(), 1, `toolbar has ${label}`);
+  }
+  assert.equal(await page.getByRole('button', { name: 'Export carousel' }).count(), 1);
+  assert.equal(await page.getByRole('button', { name: 'Export slide' }).count(), 1);
+  await page.screenshot({ path: path.join(screenshotsDir, '01-initial-workspace.png') });
+
+  console.log('2. Editing the Single Album showcase slide and its watermark toggle…');
+  await selectSlide(page, 1);
+  assert.equal(await previewCanvas(page).getAttribute('data-slide-canvas'), 'showcase');
+  const inspector = inspectorLocator(page);
+  await inspector.getByPlaceholder('American Football', { exact: true }).fill('Blue Hours');
+  await inspector.getByPlaceholder('AMERICAN FOOTBALL', { exact: true }).fill('The Paper Tides');
+  await waitForPreviewText(page, 'Blue Hours');
+  await waitForPreviewText(page, 'THE PAPER TIDES');
+  const watermarkSwitch = inspector.getByRole('switch', { name: /Blurred cover watermark/ });
+  assert.equal(await watermarkSwitch.getAttribute('aria-checked'), 'true');
+  await watermarkSwitch.click();
+  assert.equal(await watermarkSwitch.getAttribute('aria-checked'), 'false');
+  assert.equal(await inspector.getByLabel('Watermark opacity').count(), 0);
+  await watermarkSwitch.click();
+  assert.equal(await watermarkSwitch.getAttribute('aria-checked'), 'true');
+  assert.equal(await inspector.getByLabel('Watermark opacity').count(), 1);
+
+  console.log('3. Navigating with the slide arrows, pagination dots and keyboard…');
+  const preview = page.locator('[data-preview-frame]');
+  await preview.getByRole('button', { name: 'Next slide' }).click();
+  await waitForInspectorSlide(page, 3, 6);
+  assert.equal(await previewCanvas(page).getAttribute('data-slide-canvas'), 'showcase');
+  await preview.getByRole('button', { name: 'Go to slide 4' }).click();
+  await waitForInspectorSlide(page, 4, 6);
+  assert.equal(await previewCanvas(page).getAttribute('data-slide-canvas'), 'editorial');
+  await page.keyboard.press('ArrowRight');
+  await waitForInspectorSlide(page, 5, 6);
+  assert.equal(await previewCanvas(page).getAttribute('data-slide-canvas'), 'featured');
+  await page.keyboard.press('ArrowLeft');
+  await waitForInspectorSlide(page, 4, 6);
+  await preview.getByRole('button', { name: 'Previous slide' }).click();
+  await waitForInspectorSlide(page, 3, 6);
+
+  console.log('4. Editing the Featured Hero badges and projection thresholds…');
+  await selectSlide(page, 4);
+  await inspector.getByLabel('Hype level').selectOption('VERY LOW');
+  await inspector.getByLabel('Projection score', { exact: true }).fill('34');
+  await waitForPreviewText(page, 'VERY LOW');
+  const badgeColors = async () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector('[data-preview-frame] [data-slide-canvas]');
+      if (!canvas) return {};
+      const leaf = (text) =>
+        [...canvas.querySelectorAll('span, div')].find(
+          (element) => element.children.length === 0 && (element.textContent || '').trim() === text,
+        );
+      const colorOf = (text) => {
+        const element = leaf(text);
+        return element ? getComputedStyle(element).backgroundColor : null;
+      };
+      return { hype: colorOf('VERY LOW'), projection: colorOf('34') };
+    });
+  assert.deepEqual(await badgeColors(), {
+    hype: 'rgb(230, 57, 70)',
+    projection: 'rgb(230, 57, 70)',
+  });
+  await inspector.getByLabel('Hype level').selectOption('HIGH');
+  await inspector.getByLabel('Projection score', { exact: true }).fill('75');
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('[data-preview-frame] [data-slide-canvas]');
+    return canvas && (canvas.textContent || '').includes('75');
+  });
+  const green = await page.evaluate(() => {
+    const canvas = document.querySelector('[data-preview-frame] [data-slide-canvas]');
+    const leaf = [...canvas.querySelectorAll('span, div')].find(
+      (element) => element.children.length === 0 && (element.textContent || '').trim() === '75',
+    );
+    return leaf ? getComputedStyle(leaf).backgroundColor : null;
+  });
+  assert.equal(green, 'rgb(52, 211, 153)');
+
+  console.log('5. Editing the Top 5 ranking heading and repeater items…');
+  await selectSlide(page, 5);
+  assert.equal(await previewCanvas(page).getAttribute('data-slide-canvas'), 'top5');
+  await inspector.getByPlaceholder('TOP 5 ALBUMS').fill('BEST OF THE YEAR');
+  await waitForPreviewText(page, 'BEST OF THE YEAR');
+  assert.equal(await inspector.getByText('5 / 5').count(), 1);
+  assert.equal(await inspector.getByPlaceholder('Album title').count(), 1);
+  await inspector.getByPlaceholder('Album title').fill('Blue Hours (Deluxe)');
+  await waitForPreviewText(page, 'Blue Hours (Deluxe)');
+  await inspector.getByRole('button', { name: 'Remove album' }).click();
+  assert.equal(await inspector.getByText('4 / 5').count(), 1);
+  await inspector.getByRole('button', { name: 'Add album' }).click();
+  assert.equal(await inspector.getByText('5 / 5').count(), 1);
+  await waitForPreviewText(page, 'New album');
+  assert.equal(
+    await inspector.getByRole('button', { name: /Top 5 is full/ }).isDisabled(),
+    true,
+    'Top 5 repeater stops at five albums',
+  );
+
+  console.log('6. Adding a slide from the template gallery and reordering the deck…');
+  await page.getByRole('button', { name: 'Add slide' }).click();
+  const picker = page.getByRole('dialog', { name: 'Add a slide' });
+  await picker.waitFor({ state: 'visible' });
+  assert.equal(await picker.getByRole('radio').count(), 5);
+  await page.screenshot({ path: path.join(screenshotsDir, '02-template-gallery.png') });
+  await picker.getByRole('radio', { name: /Top 5 Ranking template/ }).click();
+  await picker.getByRole('button', { name: 'Add Top 5 Ranking slide' }).click();
+  await waitForSlideCount(page, 7);
+  await waitForInspectorSlide(page, 7, 7);
+  await previewCanvas(page).waitFor({ state: 'visible' });
+
+  // Draw order check before drag: card 1 (index 1) is the showcase edited earlier.
+  const titlesBeforeDrag = await cardLocator(page).locator('button[aria-label^="Select slide"]').evaluateAll(
+    (nodes) => nodes.map((node) => node.textContent || ''),
+  );
+  assert.ok(titlesBeforeDrag[0].includes('Cover / Title'));
+  assert.ok(titlesBeforeDrag[1].includes('Blue Hours'));
+  await dragCard(page, 0, 1);
+  const titlesAfterDrag = await cardLocator(page).locator('button[aria-label^="Select slide"]').evaluateAll(
+    (nodes) => nodes.map((node) => node.textContent || ''),
+  );
+  assert.ok(titlesAfterDrag[0].includes('Blue Hours'), 'drag reorder moved the showcase to the top');
+  assert.ok(titlesAfterDrag[1].includes('Cover / Title'), 'drag reorder pushed the cover down');
+  await dragCard(page, 1, 0);
+  const titlesRestored = await cardLocator(page).locator('button[aria-label^="Select slide"]').evaluateAll(
+    (nodes) => nodes.map((node) => node.textContent || ''),
+  );
+  assert.ok(titlesRestored[0].includes('Cover / Title'), 'drag reorder restored the cover to the top');
+
+  const addedSlideButton = cardLocator(page).nth(6).locator('button[aria-label^="Select slide"]').first();
+  await addedSlideButton.focus();
+  await page.keyboard.press('Alt+ArrowUp');
+  await waitForInspectorSlide(page, 6, 7);
+  const cardsAfterMove = await cardLocator(page).locator('button[aria-label^="Select slide"]').evaluateAll(
+    (nodes) => nodes.map((node) => node.textContent || ''),
+  );
+  assert.ok(cardsAfterMove[5].includes('Top 5 Ranking'), 'Alt+ArrowUp moved the new slide up one slot');
+
+  await cardLocator(page).nth(5).locator('button[aria-label^="Select slide"]').first().focus();
+  await page.keyboard.press('Alt+d');
+  await waitForSlideCount(page, 8);
+  await waitForInspectorSlide(page, 7, 8);
+  await cardLocator(page).nth(6).locator('button[aria-label^="Select slide"]').first().focus();
+  await page.keyboard.press('Alt+Delete');
+  await waitForSlideCount(page, 7);
+  await cardLocator(page).nth(5).locator('button[aria-label^="Select slide"]').first().focus();
+  await page.keyboard.press('Alt+Delete');
+  await waitForSlideCount(page, 6);
+  await waitForInspectorSlide(page, 6, 6);
+
+  console.log('7. Changing global project settings (year, brand name, accent)…');
+  const sidebar = page.locator('aside[aria-label="Slide deck and project settings"]');
+  await sidebar.getByLabel('Year', { exact: true }).fill('2027');
+  await sidebar.getByLabel('Brand name').fill('the albums club');
+  await sidebar.getByRole('button', { name: 'Use Cyan accent color' }).click();
+  const accentTriplet = await page.locator('[data-app="albums-collector-studio"]').evaluate((node) =>
+    node.style.getPropertyValue('--accent-rgb').trim(),
+  );
+  assert.equal(accentTriplet, '34 207 230');
+  await waitForPreviewText(page, '2027');
+  await waitForPreviewText(page, 'CLUB');
+  assert.equal(await previewCanvas(page).innerText().then((text) => text.includes('2026')), false);
+  await page.screenshot({ path: path.join(screenshotsDir, '03-edited-workspace.png') });
+
+  console.log('8. Batch importing metadata (validation, showcases, Top 5, replace)…');
+  const openBatchImport = async () => {
+    await page.getByRole('button', { name: 'Batch import JSON metadata' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Batch import album metadata' });
+    await dialog.waitFor({ state: 'visible' });
+    return dialog;
+  };
+
+  let importDialog = await openBatchImport();
+  const metadataInput = importDialog.getByLabel('Album metadata JSON');
+  await metadataInput.fill('{ not valid json');
+  await importDialog.getByRole('alert').waitFor({ state: 'visible' });
+  assert.match(await importDialog.getByRole('alert').innerText(), /JSON/i);
+  assert.equal(await importDialog.getByRole('button', { name: /Import/ }).first().isDisabled(), true);
+
+  const sevenAlbums = Array.from({ length: 7 }, (_, index) => ({
+    artist: `Import Artist ${index + 1}`,
+    title: `Import Album ${index + 1}`,
+    genre: 'SYNTH POP',
+    country: 'UK',
+    hype: index === 0 ? 'HIGH' : 'MODERATE',
+    projection: 90 - index * 5,
+  }));
+  await metadataInput.fill(JSON.stringify(sevenAlbums, null, 2));
+  await importDialog.getByText('Valid metadata: 7 albums found.').waitFor({ state: 'visible' });
+  await importDialog.getByRole('radio', { name: /Top 5 slides/ }).click();
+  await importDialog.getByText('Creates 2 new Top 5 slides at the end of the carousel.').waitFor({ state: 'visible' });
+  await page.screenshot({ path: path.join(screenshotsDir, '04-batch-import.png') });
+  await importDialog.getByRole('button', { name: 'Import 7 albums' }).click();
+  await waitForSlideCount(page, 8);
+  await waitForInspectorSlide(page, 7, 8);
+  await waitForToast(page, /Created 2 Top 5 slides from 7 imported albums\./);
+  assert.equal(await previewCanvas(page).getAttribute('data-slide-canvas'), 'top5');
+  await waitForPreviewText(page, 'Import Album 1');
+  await waitForPreviewText(page, 'TOP 5 ALBUMS · PART 1');
+  assert.equal(await previewCanvas(page).innerText().then((text) => text.includes('TOP 5 ALBUMS · PART 2')), false);
+
+  importDialog = await openBatchImport();
+  const replaceAlbums = Array.from({ length: 5 }, (_, index) => ({
+    artist: `Replace Artist ${index + 1}`,
+    title: `Replace Album ${index + 1}`,
+    hype: 'LOW',
+    projection: 45 + index,
+  }));
+  await importDialog.getByLabel('Album metadata JSON').fill(JSON.stringify(replaceAlbums));
+  await importDialog.getByText('Valid metadata: 5 albums found.').waitFor({ state: 'visible' });
+  await importDialog.getByRole('radio', { name: /Replace Top 5/ }).click();
+  await importDialog
+    .getByText('Replaces the albums in your Top 5 slide with 5 of 5 imported albums.')
+    .waitFor({ state: 'visible' });
+  await importDialog.getByRole('button', { name: 'Import 5 albums' }).click();
+  await waitForToast(page, /Replaced the Top 5 ranking with 5 imported albums\./);
+  assert.equal(await slideCount(page), 8, 'replace-top5 does not add a slide');
+  await waitForPreviewText(page, 'Replace Album 1');
+
+  importDialog = await openBatchImport();
+  await importDialog
+    .getByLabel('Album metadata JSON')
+    .fill(JSON.stringify([{ artist: 'Solo Import', title: 'Single Import Album', coverImage: undefined }]));
+  await importDialog.getByText('Valid metadata: 1 album found.').waitFor({ state: 'visible' });
+  await importDialog.getByRole('radio', { name: /Single album slides/ }).click();
+  await importDialog.getByRole('button', { name: 'Import 1 album' }).click();
+  await waitForSlideCount(page, 9);
+  await waitForInspectorSlide(page, 9, 9);
+  await waitForToast(page, /Imported 1 album as Single Album slides\./);
+  assert.equal(await previewCanvas(page).getAttribute('data-slide-canvas'), 'showcase');
+  await waitForPreviewText(page, 'Single Import Album');
+  // Remove the imported showcase with the keyboard to return to 8 slides.
+  await cardLocator(page).nth(8).locator('button[aria-label^="Select slide"]').first().focus();
+  await page.keyboard.press('Alt+Delete');
+  await waitForSlideCount(page, 8);
+
+  console.log('9. Exporting PNGs through the real Electron IPC pipeline…');
+  await app.evaluate(
+    ({ dialog }, dirs) => {
+      dialog.showSaveDialog = async (windowOrOptions, maybeOptions) => {
+        const options = maybeOptions ?? windowOrOptions;
+        return { canceled: false, filePath: dirs.out + '/' + options.defaultPath };
+      };
+      dialog.showOpenDialog = async (windowOrOptions, maybeOptions) => {
+        const options = maybeOptions ?? windowOrOptions;
+        if (options.title === 'Open project') {
+          return { canceled: false, filePaths: [dirs.project] };
+        }
+        return { canceled: false, filePaths: [dirs.carousel] };
+      };
+    },
+    { out: outDir, carousel: carouselDir, project: projectFile },
+  );
+
+  await clearToasts(page);
+  await selectSlide(page, 1);
+  await waitForPreviewText(page, 'Blue Hours');
+  await page.getByRole('button', { name: 'Export slide' }).click();
+  await waitForToast(page, /Exported slide-02\.png \(1080 × 1350\)/);
+  const single = assertPng1080x1350(path.join(outDir, 'slide-02.png'));
+  console.log(`   single export: slide-02.png ${single.width}×${single.height}, ${single.bytes} bytes`);
+
+  await clearToasts(page);
+  const carouselStarted = Date.now();
+  await page.getByRole('button', { name: 'Export carousel' }).click();
+  await waitForToast(page, /Exported 8 PNGs \(slide-01\.png → slide-08\.png\)/, 180_000);
+  console.log(`   carousel export: 8 PNGs in ${((Date.now() - carouselStarted) / 1000).toFixed(1)}s`);
+  for (let index = 0; index < 8; index += 1) {
+    assertPng1080x1350(path.join(carouselDir, `slide-${String(index + 1).padStart(2, '0')}.png`));
+  }
+  assert.equal(fs.existsSync(path.join(carouselDir, 'slide-09.png')), false);
+  for (const name of fs.readdirSync(carouselDir)) {
+    if (name.endsWith('.png')) {
+      // Keep QA copies of the exported slides for visual review.
+      fs.copyFileSync(path.join(carouselDir, name), path.join(screenshotsDir, name));
+    }
+  }
+
+  console.log('10. Saving, loading, copying project JSON and the Ctrl+S shortcut…');
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'Save project as JSON' }).click();
+  await waitForToast(page, /Saved project to/);
+  assert.ok(fs.existsSync(projectFile), 'project JSON was written by the main process');
+  const savedProject = JSON.parse(fs.readFileSync(projectFile, 'utf8'));
+  assert.equal(savedProject.slides.length, 8);
+  assert.deepEqual(savedProject.settings, {
+    year: '2027',
+    brandName: 'THE ALBUMS CLUB',
+    accentColor: '#22CFE6',
+  });
+  const savedShowcase = savedProject.slides.find((slide) => slide.id === 'showcase-american-football');
+  assert.equal(savedShowcase.title, 'Blue Hours');
+  assert.equal(savedShowcase.artist, 'THE PAPER TIDES');
+
+  await clearToasts(page);
+  await selectSlide(page, 0);
+  await inspector.locator('textarea').first().fill('LOAD CHECK\nHEADLINE');
+  await waitForPreviewText(page, 'LOAD CHECK');
+  await page.getByRole('button', { name: 'Load project from JSON' }).click();
+  await waitForToast(page, /Loaded/);
+  await waitForSlideCount(page, 8);
+  await waitForInspectorSlide(page, 1, 8);
+  await waitForPreviewText(page, 'THE BEST');
+  assert.equal(await previewCanvas(page).innerText().then((text) => text.includes('LOAD CHECK')), false);
+
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'Copy project JSON' }).click();
+  await waitForToast(page, /Project JSON copied to the clipboard\./);
+  const clipboardText = await app.evaluate(({ clipboard }) => clipboard.readText());
+  const clipboardProject = JSON.parse(clipboardText);
+  assert.equal(clipboardProject.slides.length, 8);
+  assert.equal(clipboardProject.settings.year, '2027');
+
+  await clearToasts(page);
+  await page.keyboard.press('Control+s');
+  await waitForToast(page, /Saved project to/);
+
+  console.log('11. Checking autosave persistence across an app restart…');
+  await clearToasts(page);
+  await page.waitForTimeout(900);
+  const storageState = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const request = indexedDB.open('albums-collector-studio');
+        request.onerror = () => resolve(false);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction('workspace', 'readonly');
+          const get = tx.objectStore('workspace').get('current-project');
+          get.onsuccess = () => resolve(Boolean(get.result));
+          get.onerror = () => resolve(false);
+        };
+      }),
+  );
+  assert.equal(storageState, true, 'project is persisted to IndexedDB');
+  await app.close();
+  await new Promise((resolve) => setTimeout(resolve, 700));
+
+  ({ app, page } = await launchApp());
+  await waitForToast(page, /Restored your autosaved workspace/);
+  await waitForSlideCount(page, 8);
+  await waitForInspectorSlide(page, 1, 8);
+  const restoredSidebar = page.locator('aside[aria-label="Slide deck and project settings"]');
+  assert.equal(await restoredSidebar.getByLabel('Year', { exact: true }).inputValue(), '2027');
+  assert.equal(await restoredSidebar.getByLabel('Brand name').inputValue(), 'THE ALBUMS CLUB');
+  await waitForPreviewText(page, 'THE BEST');
+  await clearToasts(page);
+  await selectSlide(page, 1);
+  await waitForPreviewText(page, 'Blue Hours');
+  await page.screenshot({ path: path.join(screenshotsDir, '05-restored-workspace.png') });
+
+  assert.deepEqual(pageErrors, [], 'renderer produced no console errors or uncaught exceptions');
+  console.log('\nE2E smoke test passed.');
+  console.log(`Screenshots and exported slides: ${screenshotsDir}`);
+} catch (error) {
+  try {
+    if (page && !page.isClosed()) {
+      await page.screenshot({ path: path.join(screenshotsDir, 'failure.png') }).catch(() => undefined);
+    }
+  } finally {
+    console.error('\nE2E smoke test failed:', error);
+    if (pageErrors.length > 0) console.error('Renderer errors:', pageErrors);
+    process.exitCode = 1;
+  }
+} finally {
+  try {
+    if (app) await app.close().catch(() => undefined);
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+}

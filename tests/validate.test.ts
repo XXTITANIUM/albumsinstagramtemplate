@@ -1,0 +1,237 @@
+import { describe, expect, it } from 'vitest';
+import { createDemoProject } from '../src/data/demo';
+import {
+  batchAlbumToTop5Item,
+  normalizeProject,
+  normalizeTop5Item,
+  parseBatchMetadataJson,
+  parseProjectJson,
+  ProjectValidationError,
+} from '../src/lib/validate';
+import type { Top5Slide } from '../src/types/project';
+
+function album(overrides: Record<string, unknown> = {}) {
+  return { artist: 'Nora Vale', title: 'Amber Dunes', ...overrides };
+}
+
+describe('normalizeProject', () => {
+  it('round-trips the bundled demo project without changing it', () => {
+    const demo = createDemoProject();
+    const restored = normalizeProject(JSON.parse(JSON.stringify(demo)));
+    expect(restored).toEqual(demo);
+  });
+
+  it('fills defaults for a minimal project', () => {
+    const project = normalizeProject({
+      slides: [{ type: 'showcase', title: '  Blue Hours  ', artist: ' the paper tides ' }],
+    });
+    expect(project.version).toBe(1);
+    expect(project.name).toBe('Untitled project');
+    expect(project.settings).toEqual({
+      year: '2026',
+      brandName: 'THE ALBUMS COLLECTOR',
+      accentColor: '#6C5CE7',
+    });
+    const slide = project.slides[0];
+    expect(slide).toMatchObject({
+      type: 'showcase',
+      title: 'Blue Hours',
+      artist: 'THE PAPER TIDES',
+      watermarkOpacity: 0.16,
+    });
+    expect(slide.id.length).toBeGreaterThan(0);
+  });
+
+  it('normalises settings (brand casing, short hex, year numbers)', () => {
+    const project = normalizeProject({
+      slides: [{ type: 'cover' }],
+      settings: { year: 2027, brandName: '  the albums club ', accentColor: '#f0f' },
+    });
+    expect(project.settings).toEqual({ year: '2027', brandName: 'THE ALBUMS CLUB', accentColor: '#FF00FF' });
+  });
+
+  it('regenerates duplicate slide ids', () => {
+    const project = normalizeProject({
+      slides: [
+        { type: 'cover', id: 'same' },
+        { type: 'showcase', id: 'same' },
+        { type: 'editorial', id: 'unique' },
+      ],
+    });
+    const ids = project.slides.map((slide) => slide.id);
+    expect(ids[0]).toBe('same');
+    expect(ids[1]).not.toBe('same');
+    expect(ids[2]).toBe('unique');
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it('normalises Top 5 slides and their albums', () => {
+    const project = normalizeProject({
+      slides: [
+        {
+          type: 'top5',
+          heading: 'best of the year',
+          items: [
+            { title: 'A', artist: 'one', hype: 'very_low', projection: '120%' },
+            { title: 'B', artist: 'two', hype: 'medium', projection: 'x' },
+            { title: 'C', artist: 'three', hype: 'nonsense' },
+          ],
+        },
+      ],
+    });
+    const slide = project.slides[0] as Top5Slide;
+    expect(slide.heading).toBe('best of the year');
+    expect(slide.items).toHaveLength(3);
+    expect(slide.items[0]).toMatchObject({ title: 'A', artist: 'one', hype: 'VERY LOW', projection: 100, genre: 'ALTERNATIVE', country: 'USA' });
+    expect(slide.items[1]).toMatchObject({ hype: 'MODERATE', projection: 50 });
+    expect(slide.items[2]).toMatchObject({ hype: 'MODERATE', projection: 50 });
+    expect(new Set(slide.items.map((item) => item.id)).size).toBe(3);
+  });
+
+  it('expands an empty Top 5 slide into five placeholder albums', () => {
+    const project = normalizeProject({ slides: [{ type: 'top5', items: [] }] });
+    const slide = project.slides[0] as Top5Slide;
+    expect(slide.items).toHaveLength(5);
+    expect(slide.heading).toBe('TOP 5 ALBUMS');
+  });
+
+  it('caps imported Top 5 lists at five albums', () => {
+    const items = Array.from({ length: 8 }, (_, index) => ({ title: `Album ${index}`, artist: 'Artist' }));
+    const project = normalizeProject({ slides: [{ type: 'top5', items }] });
+    expect((project.slides[0] as Top5Slide).items).toHaveLength(5);
+  });
+
+  it('rejects malformed projects with explanatory errors', () => {
+    expect(() => normalizeProject(null)).toThrow(ProjectValidationError);
+    expect(() => normalizeProject({ name: 'No slides' })).toThrow(/missing a "slides" array/);
+    expect(() => normalizeProject({ slides: [] })).toThrow(/no slides/);
+    expect(() => normalizeProject({ slides: [{ type: 'carousel' }] })).toThrow(/unknown template "carousel"/);
+    expect(() => normalizeProject({ slides: [{ type: 'cover' }, 'nope'] })).toThrow(/Slide 2 is not a valid object/);
+    expect(() => normalizeProject({ slides: Array.from({ length: 81 }, () => ({ type: 'cover' })) })).toThrow(/too many slides/);
+  });
+
+  it('reports invalid JSON as a project validation error', () => {
+    expect(() => parseProjectJson('{ not json')).toThrow(ProjectValidationError);
+    expect(() => parseProjectJson('{ not json')).toThrow(/not valid JSON/);
+  });
+});
+
+describe('normalizeTop5Item', () => {
+  it('keeps an existing id unless freshId is requested', () => {
+    expect(normalizeTop5Item({ id: 'album-1', title: 'A', artist: 'B' }, 0).id).toBe('album-1');
+    expect(normalizeTop5Item({ id: 'album-1', title: 'A', artist: 'B' }, 0, { freshId: true }).id).not.toBe('album-1');
+  });
+
+  it('throws for non-object entries', () => {
+    expect(() => normalizeTop5Item('nope', 2)).toThrow(/Album 3 in the Top 5 slide/);
+  });
+});
+
+describe('parseBatchMetadataJson', () => {
+  it('accepts a bare array and normalises every field', () => {
+    const albums = parseBatchMetadataJson(
+      JSON.stringify([
+        album({
+          genre: 'dream pop',
+          country: 'usa',
+          hype: 'very-low',
+          projection: 99.6,
+          artworkUrl: 'data:image/png;base64,AAA',
+        }),
+      ]),
+    );
+    expect(albums).toEqual([
+      {
+        artist: 'NORA VALE',
+        title: 'Amber Dunes',
+        coverImage: 'data:image/png;base64,AAA',
+        backgroundImage: undefined,
+        genre: 'DREAM POP',
+        country: 'USA',
+        hype: 'VERY LOW',
+        projection: 100,
+      },
+    ]);
+  });
+
+  it('accepts { albums }, { items } and { releases } wrappers', () => {
+    for (const key of ['albums', 'items', 'releases']) {
+      const parsed = parseBatchMetadataJson(JSON.stringify({ [key]: [album(), album({ title: 'Blue Hours' })] }));
+      expect(parsed.map((entry) => entry.title)).toEqual(['Amber Dunes', 'Blue Hours']);
+    }
+  });
+
+  it('accepts a single album object or { album } wrapper', () => {
+    expect(parseBatchMetadataJson(JSON.stringify(album())).map((a) => a.title)).toEqual(['Amber Dunes']);
+    expect(parseBatchMetadataJson(JSON.stringify({ album: album({ band: 'Solo Act', artist: undefined }) }))[0].artist).toBe(
+      'SOLO ACT',
+    );
+  });
+
+  it('supports field aliases and defaults', () => {
+    const [entry] = parseBatchMetadataJson(
+      JSON.stringify([
+        {
+          band: 'Lumen Park',
+          albumTitle: 'Neon Weather',
+          cover: 'data:cover',
+          background_image: 'data:bg',
+          style: 'synth rock',
+          origin: 'australia',
+          hypeLevel: 'high',
+          score: 88,
+        },
+      ]),
+    );
+    expect(entry).toMatchObject({
+      artist: 'LUMEN PARK',
+      title: 'Neon Weather',
+      coverImage: 'data:cover',
+      backgroundImage: 'data:bg',
+      genre: 'SYNTH ROCK',
+      country: 'AUSTRALIA',
+      hype: 'HIGH',
+      projection: 88,
+    });
+
+    const [minimal] = parseBatchMetadataJson(JSON.stringify([{ artist: 'A', title: 'B' }]));
+    expect(minimal).toMatchObject({ genre: 'ALTERNATIVE', country: 'USA', hype: 'MODERATE', projection: 50 });
+    expect(minimal.coverImage).toBeUndefined();
+  });
+
+  it('rejects bad input with helpful messages', () => {
+    expect(() => parseBatchMetadataJson('nope')).toThrow(/not valid JSON/);
+    expect(() => parseBatchMetadataJson('[]')).toThrow(/contains no albums/);
+    expect(() => parseBatchMetadataJson(JSON.stringify({ albums: [] }))).toThrow(/contains no albums/);
+    expect(() => parseBatchMetadataJson('[1, 2]')).toThrow(/Album 1 is not a valid object/);
+    expect(() => parseBatchMetadataJson(JSON.stringify([album(), { artist: 'No Title' }]))).toThrow(
+      /Album 2 needs both an "artist" and a "title"/,
+    );
+    expect(() => parseBatchMetadataJson(JSON.stringify({ foo: 'bar' }))).toThrow(/Expected an array of albums/);
+    expect(() => parseBatchMetadataJson(JSON.stringify(Array.from({ length: 61 }, () => album())))).toThrow(
+      /at most 60 albums/,
+    );
+  });
+
+  it('points users to Load project when given a full project file', () => {
+    expect(() => parseBatchMetadataJson(JSON.stringify(createDemoProject()))).toThrow(/full project file/i);
+  });
+});
+
+describe('batchAlbumToTop5Item', () => {
+  it('maps imported albums into ranked items with fresh ids', () => {
+    const items = parseBatchMetadataJson(
+      JSON.stringify([album({ coverImage: 'data:a' }), album({ title: 'Blue Hours' })]),
+    ).map(batchAlbumToTop5Item);
+    expect(items[0]).toMatchObject({
+      title: 'Amber Dunes',
+      artist: 'NORA VALE',
+      coverImage: 'data:a',
+      genre: 'ALTERNATIVE',
+      country: 'USA',
+      hype: 'MODERATE',
+      projection: 50,
+    });
+    expect(items[0].id).not.toBe(items[1].id);
+  });
+});
