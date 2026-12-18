@@ -67,6 +67,7 @@ export const ExportStage = forwardRef<ExportStageHandle, ExportStageProps>(funct
             settings={project.settings}
             index={index}
             total={project.slides.length}
+            showNavigation={false}
           />
         </div>
       ))}

@@ -487,6 +487,25 @@ try {
   await clearToasts(page);
   await selectSlide(page, 1);
   await waitForPreviewText(page, 'Blue Hours');
+  const exportNavigation = await page.evaluate(() => {
+    const hasArrow = (root) =>
+      Boolean(root?.querySelector('path[d^="M22.5 7.5"], path[d^="M13.5 7.5"]'));
+    const hasDots = (root) =>
+      Boolean(
+        root &&
+          [...root.querySelectorAll('span')].some(
+            (span) => span.style.width === '14px' && span.style.borderRadius === '50%',
+          ),
+      );
+    return {
+      exportArrows: [...document.querySelectorAll('[data-export-slide]')].some(hasArrow),
+      exportDots: [...document.querySelectorAll('[data-export-slide]')].some(hasDots),
+      previewArrows: hasArrow(document.querySelector('[data-preview-frame]')),
+    };
+  });
+  assert.equal(exportNavigation.exportArrows, false, 'export stage omits navigation arrows');
+  assert.equal(exportNavigation.exportDots, false, 'export stage omits pagination dots');
+  assert.equal(exportNavigation.previewArrows, true, 'workspace preview keeps navigation arrows');
   await page.getByRole('button', { name: 'Export slide' }).click();
   await waitForToast(page, /Exported slide-02\.png \(1080 × 1080\)/);
   const single = assertPng1080x1080(path.join(outDir, 'slide-02.png'));

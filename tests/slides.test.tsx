@@ -48,6 +48,23 @@ describe('SlideCanvas chrome', () => {
     expect(html).toContain('max-width:100%');
   });
 
+  it('omits navigation arrows and pagination dots when showNavigation is false', () => {
+    const html = renderToStaticMarkup(
+      <SlideCanvas
+        slide={demo.slides[0]}
+        settings={settings}
+        index={0}
+        total={demo.slides.length}
+        showNavigation={false}
+      />,
+    );
+    expect(html).not.toContain('M22.5 7.5 L11.5 18 L22.5 28.5');
+    expect(html).not.toContain('M13.5 7.5 L24.5 18 L13.5 28.5');
+    expect(html).not.toContain('rgba(255, 255, 255, 0.3)');
+    expect(html).toContain('THE ALBUMS');
+    expect(html).toContain('YEAR IN REVIEW');
+  });
+
   it('uses interactive buttons and an active dot when interactive', () => {
     const html = render(demo.slides[1], 1, {}, true);
     expect(html).toContain('aria-label="Previous slide"');

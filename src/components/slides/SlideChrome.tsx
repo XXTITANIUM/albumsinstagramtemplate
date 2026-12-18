@@ -7,6 +7,8 @@ interface SlideChromeProps {
   index: number;
   total: number;
   interactive?: boolean;
+  /** Hide arrows and pagination dots (PNG exports should not contain navigation chrome). */
+  showNavigation?: boolean;
   onNavigate?: (index: number) => void;
 }
 
@@ -63,8 +65,8 @@ function ArrowButton({ direction, onClick, interactive }: ArrowButtonProps) {
     </svg>
   );
 
-  // Static rendering (thumbnails, sample previews, exports) uses non-interactive
-  // elements so the chrome can never nest buttons inside clickable cards.
+  // Static rendering (thumbnails, sample previews) uses non-interactive elements
+  // so the chrome can never nest buttons inside clickable cards.
   if (!interactive) {
     return (
       <div aria-hidden="true" style={style}>
@@ -92,7 +94,14 @@ function ArrowButton({ direction, onClick, interactive }: ArrowButtonProps) {
  * stacked brand wordmark (top-left), YEAR IN REVIEW / 2026 (top-right),
  * side navigation arrows and bottom pagination dots.
  */
-export function SlideChrome({ settings, index, total, interactive = false, onNavigate }: SlideChromeProps) {
+export function SlideChrome({
+  settings,
+  index,
+  total,
+  interactive = false,
+  showNavigation = true,
+  onNavigate,
+}: SlideChromeProps) {
   const accent = settings.accentColor;
   const safeTotal = Math.max(1, total);
   const safeIndex = Math.min(Math.max(0, index), safeTotal - 1);
@@ -185,54 +194,60 @@ export function SlideChrome({ settings, index, total, interactive = false, onNav
       </div>
 
       {/* Side navigation arrows */}
-      <ArrowButton direction="left" interactive={interactive} onClick={() => goTo(safeIndex - 1)} />
-      <ArrowButton direction="right" interactive={interactive} onClick={() => goTo(safeIndex + 1)} />
+      {showNavigation ? (
+        <>
+          <ArrowButton direction="left" interactive={interactive} onClick={() => goTo(safeIndex - 1)} />
+          <ArrowButton direction="right" interactive={interactive} onClick={() => goTo(safeIndex + 1)} />
+        </>
+      ) : null}
 
       {/* Bottom pagination dots */}
-      <div
-        style={{
-          position: 'absolute',
-          left: 96,
-          right: 96,
-          bottom: 34,
-          zIndex: 40,
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'center',
-          columnGap: dotGap,
-          rowGap: 8,
-        }}
-      >
-        {Array.from({ length: safeTotal }, (_, dotIndex) => {
-          const active = dotIndex === safeIndex;
-          const dotStyle: CSSProperties = {
-            width: dotSize,
-            height: dotSize,
-            padding: 0,
-            border: 'none',
-            borderRadius: '50%',
-            backgroundColor: active ? '#FFFFFF' : 'rgba(255, 255, 255, 0.3)',
-            pointerEvents: interactive ? 'auto' : 'none',
-            cursor: interactive ? 'pointer' : 'default',
-            transition: 'background-color 160ms ease, transform 160ms ease',
-          };
-          if (!interactive) {
-            return <span key={dotIndex} aria-hidden="true" style={dotStyle} />;
-          }
-          return (
-            <button
-              key={dotIndex}
-              type="button"
-              aria-label={`Go to slide ${dotIndex + 1}`}
-              aria-current={active ? 'true' : undefined}
-              onClick={() => goTo(dotIndex)}
-              className="slide-dot"
-              style={dotStyle}
-            />
-          );
-        })}
-      </div>
+      {showNavigation ? (
+        <div
+          style={{
+            position: 'absolute',
+            left: 96,
+            right: 96,
+            bottom: 34,
+            zIndex: 40,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'center',
+            columnGap: dotGap,
+            rowGap: 8,
+          }}
+        >
+          {Array.from({ length: safeTotal }, (_, dotIndex) => {
+            const active = dotIndex === safeIndex;
+            const dotStyle: CSSProperties = {
+              width: dotSize,
+              height: dotSize,
+              padding: 0,
+              border: 'none',
+              borderRadius: '50%',
+              backgroundColor: active ? '#FFFFFF' : 'rgba(255, 255, 255, 0.3)',
+              pointerEvents: interactive ? 'auto' : 'none',
+              cursor: interactive ? 'pointer' : 'default',
+              transition: 'background-color 160ms ease, transform 160ms ease',
+            };
+            if (!interactive) {
+              return <span key={dotIndex} aria-hidden="true" style={dotStyle} />;
+            }
+            return (
+              <button
+                key={dotIndex}
+                type="button"
+                aria-label={`Go to slide ${dotIndex + 1}`}
+                aria-current={active ? 'true' : undefined}
+                onClick={() => goTo(dotIndex)}
+                className="slide-dot"
+                style={dotStyle}
+              />
+            );
+          })}
+        </div>
+      ) : null}
     </>
   );
 }

@@ -16,6 +16,8 @@ export interface SlideCanvasProps {
   total: number;
   /** Enables pointer interaction on the arrows and pagination dots (workspace preview only). */
   interactive?: boolean;
+  /** Hide arrows and pagination dots (disabled for PNG exports). */
+  showNavigation?: boolean;
   onNavigate?: (index: number) => void;
 }
 
@@ -29,6 +31,7 @@ export function SlideCanvas({
   index,
   total,
   interactive = false,
+  showNavigation = true,
   onNavigate,
 }: SlideCanvasProps) {
   // Re-render once Anton/Inter are ready so fitted headlines measure the real font.
@@ -73,6 +76,7 @@ export function SlideCanvas({
         index={index}
         total={total}
         interactive={interactive}
+        showNavigation={showNavigation}
         onNavigate={onNavigate}
       />
     </div>

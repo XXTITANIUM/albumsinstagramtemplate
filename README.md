@@ -139,6 +139,7 @@ The accent is exposed as the CSS variable `--accent-rgb` on the app root, so Tai
 ## Export details
 
 - **Canvas:** fixed 1080 × 1080 CSS pixels (1:1), rendered at `pixelRatio: getExportPixelRatio()` (display `window.devicePixelRatio`, clamped to 1–2) and downsampled into an exact 1080 × 1080 PNG with background `#090A10`. The live preview and thumbnails keep the same square aspect ratio and stay responsive with CSS `max-width: 100%` / transform scaling.
+- **Navigation chrome:** workspace and thumbnail previews show the side arrows and bottom pagination dots, but both are omitted from exported PNGs so the exported artwork is clean.
 - **File names:** every exported PNG is named `slide-NN.png` (`slide-01.png`, `slide-02.png`, …), whether you export one slide or the full carousel. For the carousel, choose a destination folder once and all files are written there in deck order.
 - **How it works:** `src/components/ExportStage.tsx` keeps an off-screen 1:1 render of every slide mounted. `src/lib/export.ts` waits for fonts and images, builds a `@font-face` stylesheet from the bundled woff2 files, calls `html-to-image`'s `toCanvas` at the device pixel ratio, then downsamples the raster into a fixed 1080 × 1080 canvas before returning the PNG data URL. The Electron main process validates the `data:image/png;base64,` payload and writes the PNG bytes to disk.
 - **Images:** uploaded files are read as data URLs, and the bundled demo artwork is inlined by Vite, so offline exports work without a server. If you reference remote `https://` image URLs in project or batch JSON, they must be reachable and CORS-accessible at export time.
@@ -334,7 +335,7 @@ docs/screenshots/         README screenshots
 ## Testing
 
 ```bash
-npm test              # Vitest: 73 unit + rendered-markup tests
+npm test              # Vitest: 74 unit + rendered-markup tests
 npm run test:e2e      # end-to-end Electron smoke test (run `npm run build` first)
 npm run typecheck     # tsc --noEmit for renderer + electron projects
 ```
@@ -347,7 +348,7 @@ npm run typecheck     # tsc --noEmit for renderer + electron projects
 - `validate.test.ts` — project normalisation, duplicate IDs, clamping, error messages, batch JSON shapes/aliases/modes.
 - `fit.test.ts` — Anton fallback measurement and headline auto-fit width/height limits.
 - `export.test.ts` — fixed 1080 × 1080 canvas constants and device-pixel-ratio export supersampling (clamped to 1–2×).
-- `slides.test.tsx` — server-rendered markup for the slide chrome and all five templates, including static vs interactive buttons, accent/footer highlighting, placeholder covers and badge colours.
+- `slides.test.tsx` — server-rendered markup for the slide chrome and all five templates, including static vs interactive buttons, hidden navigation chrome for exports, accent/footer highlighting, placeholder covers and badge colours.
 
 **E2E (`scripts/e2e-smoke.mjs`)** drives the built app with Playwright's Electron support and isolated throwaway user data. It:
 

@@ -15,7 +15,7 @@ const INTER = 'Inter, system-ui, sans-serif';
 
 const COVER_SIZE = 588;
 const COVER_LEFT = (CANVAS_WIDTH - COVER_SIZE) / 2;
-const COVER_TOP = 152;
+const COVER_TOP = 184;
 const TITLE_TOP = COVER_TOP + COVER_SIZE + 30;
 
 /** 2. Single album showcase — centred square cover with a blurred, dimmed cover watermark. */
