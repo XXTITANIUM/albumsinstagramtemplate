@@ -66,6 +66,7 @@ export function Workspace({ project, selectedIndex, onNavigate }: WorkspaceProps
               <SlideCanvas
                 slide={slide}
                 settings={settings}
+                projectName={project.name}
                 index={safeIndex}
                 total={slides.length}
                 interactive

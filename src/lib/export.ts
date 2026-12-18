@@ -43,11 +43,123 @@ function waitForImageElement(image: HTMLImageElement, timeoutMs: number): Promis
   });
 }
 
-/** Resolve once every <img> inside the slide has decoded, so exports never contain empty frames. */
-async function waitForImages(root: HTMLElement, timeoutMs = 15_000): Promise<void> {
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => resolve());
+  });
+}
+
+function waitForVideoElement(video: HTMLVideoElement, timeoutMs: number): Promise<boolean> {
+  const isReady = () => video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
+  if (isReady()) return Promise.resolve(true);
+  if (video.error) return Promise.resolve(false);
+
+  return new Promise((resolve) => {
+    const finish = (ready: boolean) => {
+      window.clearTimeout(timer);
+      video.removeEventListener('loadeddata', onReady);
+      video.removeEventListener('canplay', onReady);
+      video.removeEventListener('playing', onReady);
+      video.removeEventListener('seeked', onReady);
+      video.removeEventListener('error', onError);
+      resolve(ready);
+    };
+    const onReady = () => {
+      if (isReady()) finish(true);
+    };
+    const onError = () => finish(false);
+    const timer = window.setTimeout(() => finish(isReady()), timeoutMs);
+    video.addEventListener('loadeddata', onReady);
+    video.addEventListener('canplay', onReady);
+    video.addEventListener('playing', onReady);
+    video.addEventListener('seeked', onReady);
+    video.addEventListener('error', onError);
+  });
+}
+
+function waitForSeek(video: HTMLVideoElement, timeoutMs = 2500): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      window.clearTimeout(timer);
+      video.removeEventListener('seeked', done);
+      video.removeEventListener('error', done);
+      resolve();
+    };
+    const timer = window.setTimeout(done, timeoutMs);
+    video.addEventListener('seeked', done);
+    video.addEventListener('error', done);
+  });
+}
+
+function waitForPresentedFrame(video: HTMLVideoElement, timeoutMs = 1500): Promise<void> {
+  const withFrameCallback = video as HTMLVideoElement & {
+    requestVideoFrameCallback?: (callback: () => void) => number;
+  };
+  if (typeof withFrameCallback.requestVideoFrameCallback !== 'function') {
+    return nextFrame().then(nextFrame);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve();
+    };
+    const timer = window.setTimeout(finish, timeoutMs);
+    try {
+      withFrameCallback.requestVideoFrameCallback(() => finish());
+    } catch {
+      void nextFrame().then(finish);
+    }
+  });
+}
+
+async function prepareVideoFrame(video: HTMLVideoElement, timeoutMs: number): Promise<boolean> {
+  const ready = await waitForVideoElement(video, timeoutMs);
+  if (!ready) return false;
+
+  // Freeze the clip and seek to a fresh frame so the browser definitely paints
+  // decoded pixels into the canvas used by html-to-image (a just-loaded video
+  // can still read back as transparent even when readyState is HAVE_CURRENT_DATA).
+  try {
+    if (!video.paused) video.pause();
+  } catch {
+    // Pausing is best-effort; seeking below still prepares the frame.
+  }
+  const duration = Number.isFinite(video.duration) ? video.duration : 0;
+  if (duration > 0.02) {
+    const base = Math.min(0.05, duration / 2);
+    const target =
+      Math.abs(video.currentTime - base) < 0.01
+        ? Math.min(Math.max(base + 0.08, 0.01), duration - 0.01)
+        : base;
+    try {
+      video.currentTime = target;
+      await waitForSeek(video);
+    } catch {
+      // The loaded frame is enough if seeking is unsupported.
+    }
+  }
+  await waitForPresentedFrame(video);
+  return true;
+}
+
+/**
+ * Decode every background video and freeze it on a painted frame before
+ * html-to-image clones the slide. PNG exports capture that frame.
+ */
+async function waitForVideos(root: HTMLElement, timeoutMs = 30_000): Promise<boolean> {
+  const videos = Array.from(root.querySelectorAll('video'));
+  if (videos.length === 0) return true;
+  const results = await Promise.all(videos.map((video) => prepareVideoFrame(video, timeoutMs)));
+  return results.every(Boolean);
+}
+
+/** Resolve once every <img> and <video> inside the slide has decoded, so exports never contain empty frames. */
+async function waitForMedia(root: HTMLElement, timeoutMs = 30_000): Promise<void> {
   const images = Array.from(root.querySelectorAll('img'));
-  if (images.length === 0) return;
-  await Promise.all(
+  const imageReady = Promise.all(
     images.map(async (image) => {
       await waitForImageElement(image, timeoutMs);
       try {
@@ -57,12 +169,10 @@ async function waitForImages(root: HTMLElement, timeoutMs = 15_000): Promise<voi
       }
     }),
   );
-}
-
-function nextFrame(): Promise<void> {
-  return new Promise((resolve) => {
-    window.requestAnimationFrame(() => resolve());
-  });
+  const [videosReady] = await Promise.all([waitForVideos(root, timeoutMs), imageReady]);
+  if (!videosReady) {
+    throw new Error('A background video could not be decoded. Try an MP4 (H.264) or WebM clip.');
+  }
 }
 
 /**
@@ -81,7 +191,7 @@ export async function renderSlideToPng(node: HTMLElement): Promise<string> {
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     await document.fonts.ready;
   }
-  await waitForImages(node);
+  await waitForMedia(node);
   const fontEmbedCSS = await getFontEmbedCss();
 
   // Give layout and font metrics a beat to settle before cloning the DOM.

@@ -11,6 +11,8 @@ import { Top5Slide } from './Top5Slide';
 export interface SlideCanvasProps {
   slide: Slide;
   settings: ProjectSettings;
+  /** Project name shown in the top-right chrome kicker. */
+  projectName?: string;
   /** Zero-based position in the carousel. */
   index: number;
   total: number;
@@ -28,6 +30,7 @@ export interface SlideCanvasProps {
 export function SlideCanvas({
   slide,
   settings,
+  projectName,
   index,
   total,
   interactive = false,
@@ -73,6 +76,7 @@ export function SlideCanvas({
       {content}
       <SlideChrome
         settings={settings}
+        projectName={projectName}
         index={index}
         total={total}
         interactive={interactive}

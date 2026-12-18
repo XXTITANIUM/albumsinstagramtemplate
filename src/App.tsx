@@ -616,6 +616,7 @@ export default function App() {
       <TemplatePicker
         open={templatePickerOpen}
         settings={project.settings}
+        projectName={project.name}
         onClose={() => setTemplatePickerOpen(false)}
         onAdd={handleAddSlide}
       />

@@ -65,6 +65,7 @@ export const ExportStage = forwardRef<ExportStageHandle, ExportStageProps>(funct
           <SlideCanvas
             slide={slide}
             settings={project.settings}
+            projectName={project.name}
             index={index}
             total={project.slides.length}
             showNavigation={false}

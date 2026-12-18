@@ -4,12 +4,27 @@ import type { ProjectSettings } from '../../types/project';
 
 interface SlideChromeProps {
   settings: ProjectSettings;
+  /** Project name shown as the top-right kicker (defaults to YEAR IN REVIEW). */
+  projectName?: string;
   index: number;
   total: number;
   interactive?: boolean;
   /** Hide arrows and pagination dots (PNG exports should not contain navigation chrome). */
   showNavigation?: boolean;
   onNavigate?: (index: number) => void;
+}
+
+/**
+ * Derive the stacked top-right kicker from the project name. A trailing year
+ * (e.g. "Year in Review 2026") is stripped because the Year setting renders on
+ * its own line underneath; an empty project name keeps the default kicker.
+ */
+export function chromeKicker(projectName: string | undefined): string {
+  const cleaned = (projectName ?? '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*(?:[·•|\-–—:]\s*)?(?:19|20)\d{2}\s*$/u, '')
+    .trim();
+  return (cleaned || 'Year in Review').toUpperCase();
 }
 
 const INTER = 'Inter, system-ui, sans-serif';
@@ -96,6 +111,7 @@ function ArrowButton({ direction, onClick, interactive }: ArrowButtonProps) {
  */
 export function SlideChrome({
   settings,
+  projectName,
   index,
   total,
   interactive = false,
@@ -106,7 +122,9 @@ export function SlideChrome({
   const safeTotal = Math.max(1, total);
   const safeIndex = Math.min(Math.max(0, index), safeTotal - 1);
   const brandLines = splitBrandLines(settings.brandName);
-  const year = settings.year.trim() || '2026';
+  const year = settings.year.trim();
+  const kicker = chromeKicker(projectName);
+  const kickerFontSize = kicker.length > 30 ? 17 : kicker.length > 22 ? 20 : 24;
 
   const goTo = (target: number) => {
     if (!interactive || !onNavigate) return;
@@ -153,16 +171,18 @@ export function SlideChrome({
         </div>
       </div>
 
-      {/* Top-right year badge */}
+      {/* Top-right project kicker + optional year */}
       <div
         style={{
           position: 'absolute',
           top: 50,
           right: 62,
+          maxWidth: 520,
           zIndex: 40,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'flex-end',
+          textAlign: 'right',
           color: '#FFFFFF',
           textShadow: '0 2px 16px rgba(0, 0, 0, 0.45)',
         }}
@@ -171,26 +191,29 @@ export function SlideChrome({
           style={{
             fontFamily: 'Anton, Impact, sans-serif',
             fontWeight: 400,
-            fontSize: 24,
+            fontSize: kickerFontSize,
             lineHeight: 1.05,
             letterSpacing: '0.05em',
             textTransform: 'uppercase',
+            overflowWrap: 'break-word',
           }}
         >
-          YEAR IN REVIEW
+          {kicker}
         </span>
-        <span
-          style={{
-            fontFamily: 'Anton, Impact, sans-serif',
-            fontWeight: 400,
-            fontSize: 49,
-            lineHeight: 1,
-            letterSpacing: '0.025em',
-            marginTop: 3,
-          }}
-        >
-          {year}
-        </span>
+        {year ? (
+          <span
+            style={{
+              fontFamily: 'Anton, Impact, sans-serif',
+              fontWeight: 400,
+              fontSize: 49,
+              lineHeight: 1,
+              letterSpacing: '0.025em',
+              marginTop: 3,
+            }}
+          >
+            {year}
+          </span>
+        ) : null}
       </div>
 
       {/* Side navigation arrows */}

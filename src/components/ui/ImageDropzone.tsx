@@ -1,5 +1,6 @@
 import { ImagePlus, RefreshCw } from 'lucide-react';
 import { useId, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { isVideoSrc, VIDEO_ACCEPT, VIDEO_EXTENSIONS, videoMimeForFile } from '../../lib/media';
 import { cn } from '../../lib/utils';
 
 interface ImageDropzoneProps {
@@ -8,10 +9,14 @@ interface ImageDropzoneProps {
   title: string;
   description?: string;
   variant?: 'square' | 'wide';
+  /** Accept MP4 / WEBM / OGG videos in addition to images. */
+  allowVideo?: boolean;
   onError?: (message: string) => void;
 }
 
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 80 * 1024 * 1024;
+const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml';
 
 /**
  * Image uploader with click-to-browse and drag-and-drop. Files become data URLs,
@@ -23,23 +28,52 @@ export function ImageDropzone({
   title,
   description = 'PNG, JPG, WEBP or SVG · up to 25 MB',
   variant = 'square',
+  allowVideo = false,
   onError,
 }: ImageDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const [dragging, setDragging] = useState(false);
+  const valueIsVideo = isVideoSrc(value);
 
   const openPicker = () => inputRef.current?.click();
 
   const readFile = (file: File | undefined) => {
     if (!file) return;
+    const videoMime = videoMimeForFile(file);
+    const looksLikeVideo =
+      videoMime !== null || file.type.startsWith('video/') || VIDEO_EXTENSIONS.test(file.name);
     const looksLikeImage =
       file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(file.name);
-    if (!looksLikeImage) {
-      onError?.('That file is not an image. Choose a PNG, JPG, WEBP or SVG.');
+
+    let payload: Blob = file;
+    if (looksLikeVideo) {
+      if (!allowVideo) {
+        onError?.('That file is not an image. Choose a PNG, JPG, WEBP or SVG.');
+        return;
+      }
+      if (!videoMime) {
+        onError?.(
+          'That video format is not supported. Choose an MP4, M4V, WEBM, MOV, OGV or OGG clip.',
+        );
+        return;
+      }
+      if (file.size > MAX_VIDEO_BYTES) {
+        onError?.('That video is larger than 80 MB. Try a shorter or more compressed clip.');
+        return;
+      }
+      if (file.type !== videoMime) {
+        // Give files Chromium reports as audio/ogg or octet-stream a proper video MIME.
+        payload = new Blob([file], { type: videoMime });
+      }
+    } else if (!looksLikeImage) {
+      onError?.(
+        allowVideo
+          ? 'That file is not a supported image or video. Choose a PNG, JPG, WEBP, SVG, MP4, WEBM, MOV or OGG.'
+          : 'That file is not an image. Choose a PNG, JPG, WEBP or SVG.',
+      );
       return;
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
+    } else if (file.size > MAX_IMAGE_BYTES) {
       onError?.('That image is larger than 25 MB. Try a smaller version.');
       return;
     }
@@ -47,8 +81,9 @@ export function ImageDropzone({
     reader.onload = () => {
       if (typeof reader.result === 'string') onChange(reader.result);
     };
-    reader.onerror = () => onError?.('The image could not be read. Please try another file.');
-    reader.readAsDataURL(file);
+    reader.onerror = () =>
+      onError?.(`The ${looksLikeVideo ? 'video' : 'image'} could not be read. Please try another file.`);
+    reader.readAsDataURL(payload);
   };
 
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -71,7 +106,7 @@ export function ImageDropzone({
         ref={inputRef}
         id={inputId}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml"
+        accept={allowVideo ? `${IMAGE_ACCEPT},${VIDEO_ACCEPT}` : IMAGE_ACCEPT}
         className="sr-only"
         tabIndex={-1}
         onChange={(event) => {
@@ -82,7 +117,7 @@ export function ImageDropzone({
       <div
         role="button"
         tabIndex={0}
-        aria-label={value ? `${title} — replace image` : title}
+        aria-label={value ? `${title} — replace ${valueIsVideo ? 'video' : 'image'}` : title}
         onClick={openPicker}
         onKeyDown={onKeyDown}
         onDragEnter={(event) => {
@@ -108,18 +143,38 @@ export function ImageDropzone({
       >
         {value ? (
           <>
-            <img
-              src={value}
-              alt=""
-              draggable={false}
-              className="h-[70px] w-[70px] shrink-0 rounded-lg border border-white/10 object-cover shadow-lg"
-            />
+            {valueIsVideo ? (
+              <video
+                src={value}
+                autoPlay
+                muted
+                loop
+                playsInline
+                preload="metadata"
+                aria-hidden="true"
+                tabIndex={-1}
+                className="h-[70px] w-[70px] shrink-0 rounded-lg border border-white/10 bg-black object-cover shadow-lg"
+              />
+            ) : (
+              <img
+                src={value}
+                alt=""
+                draggable={false}
+                className="h-[70px] w-[70px] shrink-0 rounded-lg border border-white/10 object-cover shadow-lg"
+              />
+            )}
             <div className="min-w-0 flex-1">
               <div className="truncate text-[12.5px] font-semibold text-slate-100">
-                {dragging ? 'Drop to replace image' : 'Image ready'}
+                {dragging
+                  ? `Drop to replace ${valueIsVideo ? 'video' : 'image'}`
+                  : valueIsVideo
+                    ? 'Video ready'
+                    : 'Image ready'}
               </div>
               <div className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                Click or drop a new file to replace it.
+                {allowVideo
+                  ? 'Click or drop a new photo or video to replace it.'
+                  : 'Click or drop a new file to replace it.'}
               </div>
             </div>
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.07] bg-white/[0.04] text-slate-400 transition group-hover:bg-accent/15 group-hover:text-white">
@@ -141,7 +196,11 @@ export function ImageDropzone({
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-[12.5px] font-semibold leading-snug text-slate-100">
-                {dragging ? 'Drop image here' : title}
+                {dragging
+                  ? allowVideo
+                    ? 'Drop photo or video here'
+                    : 'Drop image here'
+                  : title}
               </span>
               <span className="mt-1 block text-[11px] leading-relaxed text-slate-500">{description}</span>
             </span>
@@ -156,7 +215,7 @@ export function ImageDropzone({
             className="rounded-md px-2 py-1 text-[11px] font-medium text-slate-500 transition hover:bg-red-500/10 hover:text-red-300"
             onClick={() => onChange(undefined)}
           >
-            Remove image
+            Remove {valueIsVideo ? 'video' : 'image'}
           </button>
         </div>
       ) : null}

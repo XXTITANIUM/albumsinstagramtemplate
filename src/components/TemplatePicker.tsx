@@ -10,12 +10,13 @@ import { Modal } from './ui/Modal';
 interface TemplatePickerProps {
   open: boolean;
   settings: ProjectSettings;
+  projectName: string;
   onClose: () => void;
   onAdd: (type: SlideType) => void;
 }
 
 /** "Add slide" gallery: choose one of the five templates with a live sample preview. */
-export function TemplatePicker({ open, settings, onClose, onAdd }: TemplatePickerProps) {
+export function TemplatePicker({ open, settings, projectName, onClose, onAdd }: TemplatePickerProps) {
   const [selected, setSelected] = useState<SlideType>('showcase');
   const samples = useMemo(() => createTemplateSamples(), []);
 
@@ -74,6 +75,7 @@ export function TemplatePicker({ open, settings, onClose, onAdd }: TemplatePicke
                 <ScaledSlide
                   slide={samples[type]}
                   settings={settings}
+                  projectName={projectName}
                   index={index}
                   total={SLIDE_TYPES.length}
                 />

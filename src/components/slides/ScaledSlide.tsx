@@ -5,6 +5,7 @@ import { SlideCanvas } from './SlideCanvas';
 interface ScaledSlideProps {
   slide: Slide;
   settings: ProjectSettings;
+  projectName?: string;
   index: number;
   total: number;
   interactive?: boolean;
@@ -21,6 +22,7 @@ interface ScaledSlideProps {
 export function ScaledSlide({
   slide,
   settings,
+  projectName,
   index,
   total,
   interactive = false,
@@ -52,6 +54,7 @@ export function ScaledSlide({
           <SlideCanvas
             slide={slide}
             settings={settings}
+            projectName={projectName}
             index={index}
             total={total}
             interactive={interactive}

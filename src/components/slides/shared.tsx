@@ -1,5 +1,6 @@
 import { Disc3, ImagePlus } from 'lucide-react';
 import type { CSSProperties } from 'react';
+import { isVideoSrc } from '../../lib/media';
 import { HYPE_BADGES, projectionBadge } from '../../lib/style';
 import type { HypeLevel } from '../../types/project';
 
@@ -157,23 +158,42 @@ interface PhotoProps {
   className?: string;
 }
 
-/** Full-bleed background photo layer. */
+/** Full-bleed background photo or looping video layer. */
 export function FullBleedPhoto({ src, style, className }: PhotoProps) {
   if (!src) return null;
+  const layerStyle: CSSProperties = {
+    position: 'absolute',
+    inset: 0,
+    width: '100%',
+    height: '100%',
+    objectFit: 'cover',
+    ...style,
+  };
+  if (isVideoSrc(src)) {
+    return (
+      <video
+        data-slide-video="full-bleed"
+        src={src}
+        autoPlay
+        muted
+        loop
+        playsInline
+        preload="auto"
+        aria-hidden="true"
+        tabIndex={-1}
+        draggable={false}
+        className={className}
+        style={layerStyle}
+      />
+    );
+  }
   return (
     <img
       src={src}
       alt=""
       draggable={false}
       className={className}
-      style={{
-        position: 'absolute',
-        inset: 0,
-        width: '100%',
-        height: '100%',
-        objectFit: 'cover',
-        ...style,
-      }}
+      style={layerStyle}
     />
   );
 }
@@ -185,24 +205,42 @@ interface WatermarkLayerProps {
   scale?: number;
 }
 
-/** Oversized, heavily blurred backdrop image used behind covers and lists. */
+/** Oversized, heavily blurred backdrop image or video used behind covers and lists. */
 export function WatermarkLayer({ src, opacity, blur = 44, scale = 1.32 }: WatermarkLayerProps) {
   if (!src || opacity <= 0) return null;
+  const layerStyle: CSSProperties = {
+    position: 'absolute',
+    inset: 0,
+    width: '100%',
+    height: '100%',
+    objectFit: 'cover',
+    transform: `scale(${scale})`,
+    filter: `blur(${blur}px) saturate(1.12)`,
+    opacity,
+  };
+  if (isVideoSrc(src)) {
+    return (
+      <video
+        data-slide-video="watermark"
+        src={src}
+        autoPlay
+        muted
+        loop
+        playsInline
+        preload="auto"
+        aria-hidden="true"
+        tabIndex={-1}
+        draggable={false}
+        style={layerStyle}
+      />
+    );
+  }
   return (
     <img
       src={src}
       alt=""
       draggable={false}
-      style={{
-        position: 'absolute',
-        inset: 0,
-        width: '100%',
-        height: '100%',
-        objectFit: 'cover',
-        transform: `scale(${scale})`,
-        filter: `blur(${blur}px) saturate(1.12)`,
-        opacity,
-      }}
+      style={layerStyle}
     />
   );
 }

@@ -8,6 +8,7 @@ export const CANVAS_WIDTH = 1080;
 export const CANVAS_HEIGHT = 1080;
 
 export interface ProjectSettings {
+  /** Optional — leave blank to hide the year line in slide chrome. */
   year: string;
   brandName: string;
   accentColor: string;
@@ -15,7 +16,7 @@ export interface ProjectSettings {
 
 export interface SlideBase {
   id: string;
-  /** Optional photo used by photo-led templates, or as a dimmed backdrop on dark templates. */
+  /** Optional photo or video (image/video data URL) used by photo-led templates or as a backdrop. */
   backgroundImage?: string;
   /** 0 disables the blurred backdrop watermark. */
   watermarkOpacity?: number;

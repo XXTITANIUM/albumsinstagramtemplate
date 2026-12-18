@@ -50,6 +50,15 @@ describe('normalizeProject', () => {
     expect(project.settings).toEqual({ year: '2027', brandName: 'THE ALBUMS CLUB', accentColor: '#FF00FF' });
   });
 
+  it('keeps an explicitly blank year while defaulting a missing year', () => {
+    const blank = normalizeProject({ slides: [{ type: 'cover' }], settings: { year: '' } });
+    expect(blank.settings.year).toBe('');
+    const spaces = normalizeProject({ slides: [{ type: 'cover' }], settings: { year: '   ' } });
+    expect(spaces.settings.year).toBe('');
+    const missing = normalizeProject({ slides: [{ type: 'cover' }], settings: {} });
+    expect(missing.settings.year).toBe('2026');
+  });
+
   it('regenerates duplicate slide ids', () => {
     const project = normalizeProject({
       slides: [

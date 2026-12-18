@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { chromeKicker } from '../src/components/slides/SlideChrome';
 import { SlideCanvas } from '../src/components/slides/SlideCanvas';
 import { createDemoProject } from '../src/data/demo';
 import { HYPE_BADGES, projectionBadge } from '../src/lib/style';
@@ -82,6 +83,37 @@ describe('SlideCanvas chrome', () => {
     expect(html).toContain('#F0478F');
     expect(html).not.toContain('2026');
   });
+
+  it('uses the project name as the top-right kicker and strips a trailing year', () => {
+    expect(chromeKicker('Year in Review 2026')).toBe('YEAR IN REVIEW');
+    expect(chromeKicker('Best of 2026')).toBe('BEST OF');
+    expect(chromeKicker('   ')).toBe('YEAR IN REVIEW');
+
+    const html = renderToStaticMarkup(
+      <SlideCanvas
+        slide={demo.slides[0]}
+        settings={settings}
+        projectName="asd"
+        index={0}
+        total={demo.slides.length}
+      />,
+    );
+    expect(html).toContain('>ASD<');
+    expect(html).toContain('>2026<');
+    expect(html).not.toContain('YEAR IN REVIEW');
+
+    const yearBlank = renderToStaticMarkup(
+      <SlideCanvas
+        slide={demo.slides[0]}
+        settings={{ ...settings, year: '' }}
+        projectName="Best of the Year"
+        index={0}
+        total={demo.slides.length}
+      />,
+    );
+    expect(yearBlank).toContain('>BEST OF THE YEAR<');
+    expect(yearBlank).not.toContain('2026');
+  });
 });
 
 describe('CoverSlide', () => {
@@ -105,6 +137,31 @@ describe('CoverSlide', () => {
     );
     expect(html).toContain('data:image/png;base64,YmFja2Ryb3A=');
     expect(html).toContain('opacity:0.32');
+    expect(html).toContain('<img');
+  });
+
+  it('renders a looping video instead of an image for video backdrops', () => {
+    const video = 'data:video/webm;base64,GkXfo0AgQoaBAUL3gQFC8oEE';
+    const cover = render(
+      { ...byType('cover'), backgroundImage: video, watermarkOpacity: 0.3 },
+      0,
+    );
+    expect(cover).toContain('<video');
+    expect(cover).toContain('data-slide-video="watermark"');
+    expect(cover).toContain(video);
+    expect(cover).toContain('opacity:0.3');
+
+    const editorial = render({ ...byType('editorial'), backgroundImage: video }, 3);
+    expect(editorial).toContain('data-slide-video="full-bleed"');
+
+    const featured = render({ ...byType('featured'), backgroundImage: video }, 4);
+    expect(featured).toContain('data-slide-video="full-bleed"');
+
+    const showcase = render({ ...byType('showcase'), backgroundImage: video }, 1);
+    expect(showcase).toContain('data-slide-video="watermark"');
+
+    const top5 = render({ ...byType('top5'), backgroundImage: video }, 5);
+    expect(top5).toContain('data-slide-video="watermark"');
   });
 });
 

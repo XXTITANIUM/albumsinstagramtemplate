@@ -86,8 +86,10 @@ function normalizeWatermark(value: unknown, fallback: number): number {
 
 function normalizeSettings(raw: unknown): ProjectSettings {
   const record = isRecord(raw) ? raw : {};
+  const rawYear = asString(record.year);
   return {
-    year: cleanText(record.year, DEFAULT_YEAR, 12),
+    // Explicitly blank years stay blank (hidden on slides); only a missing year defaults.
+    year: rawYear === undefined ? DEFAULT_YEAR : rawYear.trim().slice(0, 12),
     brandName: cleanText(record.brandName, DEFAULT_BRAND, 48).toUpperCase(),
     accentColor: normalizeHexColor(record.accentColor, DEFAULT_ACCENT),
   };

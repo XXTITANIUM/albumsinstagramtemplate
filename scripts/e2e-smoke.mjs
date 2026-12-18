@@ -71,6 +71,26 @@ const cardLocator = (page) => page.locator('[data-slide-card]');
 const inspectorLocator = (page) => page.locator('[aria-label="Slide inspector"]');
 const previewCanvas = (page) => page.locator('[data-preview-frame] [data-slide-canvas]');
 
+/** Redirect native save/open dialogs into the throwaway temp folder. */
+async function stubFileDialogs(app) {
+  await app.evaluate(
+    ({ dialog }, dirs) => {
+      dialog.showSaveDialog = async (windowOrOptions, maybeOptions) => {
+        const options = maybeOptions ?? windowOrOptions;
+        return { canceled: false, filePath: dirs.out + '/' + options.defaultPath };
+      };
+      dialog.showOpenDialog = async (windowOrOptions, maybeOptions) => {
+        const options = maybeOptions ?? windowOrOptions;
+        if (options.title === 'Open project') {
+          return { canceled: false, filePaths: [dirs.project] };
+        }
+        return { canceled: false, filePaths: [dirs.carousel] };
+      };
+    },
+    { out: outDir, carousel: carouselDir, project: projectFile },
+  );
+}
+
 async function slideCount(page) {
   return cardLocator(page).count();
 }
@@ -467,22 +487,7 @@ try {
   await waitForSlideCount(page, 8);
 
   console.log('9. Exporting PNGs through the real Electron IPC pipeline…');
-  await app.evaluate(
-    ({ dialog }, dirs) => {
-      dialog.showSaveDialog = async (windowOrOptions, maybeOptions) => {
-        const options = maybeOptions ?? windowOrOptions;
-        return { canceled: false, filePath: dirs.out + '/' + options.defaultPath };
-      };
-      dialog.showOpenDialog = async (windowOrOptions, maybeOptions) => {
-        const options = maybeOptions ?? windowOrOptions;
-        if (options.title === 'Open project') {
-          return { canceled: false, filePaths: [dirs.project] };
-        }
-        return { canceled: false, filePaths: [dirs.carousel] };
-      };
-    },
-    { out: outDir, carousel: carouselDir, project: projectFile },
-  );
+  await stubFileDialogs(app);
 
   await clearToasts(page);
   await selectSlide(page, 1);
@@ -588,6 +593,7 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 700));
 
   ({ app, page } = await launchApp());
+  await stubFileDialogs(app);
   await waitForToast(page, /Restored your autosaved workspace/);
   await waitForSlideCount(page, 8);
   await waitForInspectorSlide(page, 1, 8);
@@ -627,6 +633,78 @@ try {
   assert.equal(await page.title(), 'Year in Review 2026 — Albums Collector Studio');
   assert.equal(await restoredSidebar.getByLabel('Year', { exact: true }).inputValue(), '2026');
   assert.equal(await restoredSidebar.getByLabel('Brand name').inputValue(), 'THE ALBUMS COLLECTOR');
+
+  console.log('13. Renaming the project, hiding the year and using a video backdrop…');
+  await clearToasts(page);
+  await page.getByLabel('Project name').fill('asd');
+  await restoredSidebar.getByLabel('Year', { exact: true }).fill('');
+  await page.waitForFunction(
+    () => {
+      const canvas = document.querySelector('[data-preview-frame] [data-slide-canvas]');
+      const text = canvas?.textContent ?? '';
+      return text.includes('ASD') && !text.includes('YEAR IN REVIEW') && !text.includes('2026');
+    },
+    null,
+    { timeout: 10_000 },
+  );
+  assert.equal(await page.title(), 'asd — Albums Collector Studio');
+  await page.screenshot({ path: path.join(screenshotsDir, '06-project-name-blank-year.png') });
+
+  // Blank year + project name should survive an autosave reload without falling back to 2026.
+  await page.waitForTimeout(800);
+  await page.reload();
+  await page.waitForSelector('[data-preview-frame] [data-slide-canvas]', { timeout: 40_000 });
+  await waitForPreviewText(page, 'ASD');
+  const reloadedSidebar = page.locator('aside[aria-label="Slide deck and project settings"]');
+  assert.equal(await page.getByLabel('Project name').inputValue(), 'asd');
+  assert.equal(await reloadedSidebar.getByLabel('Year', { exact: true }).inputValue(), '');
+  assert.equal(
+    await previewCanvas(page).innerText().then((text) => text.includes('2026') || text.includes('YEAR IN REVIEW')),
+    false,
+  );
+
+  const videoInspector = inspectorLocator(page);
+  await videoInspector
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles(path.join(root, 'tests', 'fixtures', 'tiny-clip.webm'));
+  await videoInspector.getByText('Video ready').waitFor({ state: 'visible', timeout: 10_000 });
+  await page.waitForFunction(
+    () => {
+      const canvas = document.querySelector('[data-preview-frame] [data-slide-canvas]');
+      const video = canvas?.querySelector('video[data-slide-video="watermark"]');
+      return Boolean(video && video.readyState >= 2 && video.videoWidth > 0);
+    },
+    null,
+    { timeout: 20_000 },
+  );
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'Export slide' }).click();
+  await waitForToast(page, /Exported slide-01\.png \(1080 × 1080\)/);
+  const videoExport = assertPng1080x1080(path.join(outDir, 'slide-01.png'));
+  console.log(`   video export: slide-01.png ${videoExport.width}×${videoExport.height}, ${videoExport.bytes} bytes`);
+  const videoPixels = await page.evaluate(async (dataUrl) => {
+    const image = new Image();
+    image.src = dataUrl;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = 108;
+    canvas.height = 108;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0, 108, 108);
+    const pixels = context.getImageData(0, 0, 108, 108).data;
+    let colored = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      const r = pixels[index];
+      const g = pixels[index + 1];
+      const b = pixels[index + 2];
+      // The Cover backdrop is dimmed (26% opacity, blur and gradient), so the
+      // video's pink/cyan frame tint is visible but not fully saturated.
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 12) colored += 1;
+    }
+    return colored;
+  }, `data:image/png;base64,${fs.readFileSync(path.join(outDir, 'slide-01.png')).toString('base64')}`);
+  assert.ok(videoPixels > 1500, `exported PNG contains the decoded video frame (${videoPixels} tinted samples)`);
 
   assert.deepEqual(pageErrors, [], 'renderer produced no console errors or uncaught exceptions');
   console.log('\nE2E smoke test passed.');

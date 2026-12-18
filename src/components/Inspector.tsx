@@ -120,8 +120,9 @@ function CoverEditor({
       <InspectorSection title="Background">
         <ImageDropzone
           variant="wide"
-          title={slide.backgroundImage ? 'Replace backdrop photo' : 'Drop a backdrop photo or click to browse'}
-          description="Optional · shown dimmed behind the headline"
+          allowVideo
+          title={slide.backgroundImage ? 'Replace backdrop photo or video' : 'Drop a backdrop photo or video'}
+          description="Optional · photo or video shown dimmed behind the headline"
           value={slide.backgroundImage}
           onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
           onError={onError}
@@ -137,7 +138,7 @@ function CoverEditor({
             onChange={(watermarkOpacity) => onChange({ ...slide, watermarkOpacity })}
           />
         ) : (
-          hintText('With no photo, the cover uses the dark arc-glow template with soft purple light in the top-right corner.')
+          hintText('With no photo or video, the cover uses the dark arc-glow template with soft purple light in the top-right corner.')
         )}
       </InspectorSection>
     </>
@@ -188,8 +189,9 @@ function ShowcaseEditor({
       <InspectorSection title="Backdrop">
         <ImageDropzone
           variant="wide"
-          title={slide.backgroundImage ? 'Replace backdrop image' : 'Use a custom backdrop image'}
-          description="Optional · defaults to a blurred copy of the album cover"
+          allowVideo
+          title={slide.backgroundImage ? 'Replace backdrop image or video' : 'Use a custom backdrop image or video'}
+          description="Optional · photo or video; defaults to a blurred copy of the album cover"
           value={slide.backgroundImage}
           onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
           onError={onError}
@@ -220,8 +222,9 @@ function EditorialEditor({
       <InspectorSection title="Photo">
         <ImageDropzone
           variant="wide"
-          title={slide.backgroundImage ? 'Replace editorial photo' : 'Drop a portrait or editorial photo'}
-          description="Full-bleed background · portrait orientation works best"
+          allowVideo
+          title={slide.backgroundImage ? 'Replace editorial photo or video' : 'Drop a portrait or editorial photo or video'}
+          description="Full-bleed background · photo or video"
           value={slide.backgroundImage}
           onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
           onError={onError}
@@ -271,8 +274,9 @@ function FeaturedEditor({
       <InspectorSection title="Photos">
         <ImageDropzone
           variant="wide"
-          title={slide.backgroundImage ? 'Replace band photo' : 'Drop a band or artist photo'}
-          description="Full-bleed hero · rendered in monochrome"
+          allowVideo
+          title={slide.backgroundImage ? 'Replace band photo or video' : 'Drop a band or artist photo or video'}
+          description="Full-bleed hero · photo or video, rendered in monochrome"
           value={slide.backgroundImage}
           onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
           onError={onError}
@@ -402,8 +406,9 @@ function Top5Editor({
       <InspectorSection title="Backdrop">
         <ImageDropzone
           variant="wide"
-          title={slide.backgroundImage ? 'Replace backdrop image' : 'Drop a backdrop watermark image'}
-          description="Optional · falls back to the first album cover"
+          allowVideo
+          title={slide.backgroundImage ? 'Replace backdrop image or video' : 'Drop a backdrop image or video'}
+          description="Optional · photo or video; falls back to the first album cover"
           value={slide.backgroundImage}
           onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
           onError={onError}

@@ -160,6 +160,7 @@ export function Sidebar({
                   <ScaledSlide
                     slide={slide}
                     settings={settings}
+                    projectName={project.name}
                     index={index}
                     total={slides.length}
                   />
@@ -251,7 +252,8 @@ export function Sidebar({
                 value={settings.year}
                 maxLength={12}
                 spellCheck={false}
-                placeholder="2026"
+                placeholder="Optional"
+                title="Leave blank to hide the year from slides"
                 onChange={(event) => onSettingsChange({ year: event.target.value })}
               />
             </label>
