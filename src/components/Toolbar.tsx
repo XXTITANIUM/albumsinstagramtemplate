@@ -1,7 +1,7 @@
-import { Disc3, Download, FileJson, FilePlus, FolderOpen, Images, Loader2, Save } from 'lucide-react';
+import { Disc3, Download, Film, FileJson, FilePlus, FolderOpen, Images, Loader2, Save } from 'lucide-react';
 
 export interface ExportProgress {
-  kind: 'single' | 'carousel';
+  kind: 'single' | 'carousel' | 'mp4';
   current: number;
   total: number;
 }
@@ -13,6 +13,7 @@ interface ToolbarProps {
   onProjectNameChange: (name: string) => void;
   onNewProject: () => void;
   onExportSlide: () => void;
+  onExportMp4: () => void;
   onExportCarousel: () => void;
   onSaveProject: () => void;
   onLoadProject: () => void;
@@ -29,6 +30,7 @@ export function Toolbar({
   onProjectNameChange,
   onNewProject,
   onExportSlide,
+  onExportMp4,
   onExportCarousel,
   onSaveProject,
   onLoadProject,
@@ -36,6 +38,7 @@ export function Toolbar({
   onOpenBatchImport,
 }: ToolbarProps) {
   const singleBusy = exporting?.kind === 'single';
+  const mp4Busy = exporting?.kind === 'mp4';
   const carouselBusy = exporting?.kind === 'carousel';
   const busy = exporting !== null;
 
@@ -155,6 +158,17 @@ export function Toolbar({
               ? `Exporting ${exporting.current}/${exporting.total}`
               : 'Export carousel'}
           </span>
+        </button>
+        <button
+          type="button"
+          className="btn btn-outline btn-sm"
+          onClick={onExportMp4}
+          disabled={busy || slideCount === 0}
+          aria-label="Export MP4"
+          title="Export the current slide as a 5-second 1080×1080 MP4 video"
+        >
+          {mp4Busy ? <Loader2 size={14} className="animate-spin" /> : <Film size={14} />}
+          <span className={LABEL_VISIBLE}>{mp4Busy ? 'Rendering video' : 'MP4'}</span>
         </button>
         <button
           type="button"

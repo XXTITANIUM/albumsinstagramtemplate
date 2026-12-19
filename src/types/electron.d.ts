@@ -4,6 +4,12 @@ export interface SavePngResult {
   path?: string;
 }
 
+export interface SaveMp4Result {
+  saved: boolean;
+  canceled?: boolean;
+  path?: string;
+}
+
 export interface SavePngSequenceResult {
   saved: boolean;
   canceled?: boolean;
@@ -22,6 +28,7 @@ export interface OpenProjectResult {
 export interface AlbumsAPI {
   isElectron: boolean;
   savePng: (payload: { defaultName: string; dataUrl: string }) => Promise<SavePngResult>;
+  saveMp4: (payload: { defaultName: string; dataUrl: string }) => Promise<SaveMp4Result>;
   savePngSequence: (payload: {
     files: Array<{ name: string; dataUrl: string }>;
   }) => Promise<SavePngSequenceResult>;

@@ -175,20 +175,14 @@ async function waitForMedia(root: HTMLElement, timeoutMs = 30_000): Promise<void
   }
 }
 
-/**
- * Rasterise a mounted 1080×1080 slide node into a PNG data URL that is always
- * exactly 1080×1080 pixels.
- *
- * The DOM is rendered at the display's device pixel ratio (capped at 2×) for
- * crisp text and artwork, then downsampled into a fixed 1080×1080 canvas so
- * PNG downloads match the Instagram 1:1 post size on every machine.
- *
- * Fonts are embedded as data URLs in the generated SVG stylesheet using the
- * project's selected headline and body families, so exports render identically
- * in the PNG, fully offline.
- */
-export async function renderSlideToPng(
-  node: HTMLElement,
+const BASE_EXPORT_STYLE = {
+  transform: 'none',
+  margin: '0',
+  borderRadius: '0',
+  boxShadow: 'none',
+} as const;
+
+async function settleExportFonts(
   typography?: Pick<ProjectSettings, 'headlineFont' | 'bodyFont'>,
 ): Promise<string> {
   const headlineFont = typography?.headlineFont;
@@ -197,8 +191,37 @@ export async function renderSlideToPng(
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     await document.fonts.ready;
   }
+  return getFontEmbedCss(headlineFont, bodyFont);
+}
+
+function downsampleToExportCanvas(raster: HTMLCanvasElement): HTMLCanvasElement {
+  // Always resample into a fixed 1080×1080 canvas. `toCanvas` multiplies its
+  // bitmap by pixelRatio, so this step guarantees exact output dimensions.
+  const output = document.createElement('canvas');
+  output.width = CANVAS_WIDTH;
+  output.height = CANVAS_HEIGHT;
+  const context = output.getContext('2d');
+  if (!context) throw new Error('Could not create the export canvas context.');
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(raster, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  return output;
+}
+
+/**
+ * Rasterise a mounted 1080×1080 slide node into an exact 1080×1080 canvas.
+ *
+ * The DOM is rendered at the display's device pixel ratio (capped at 2×) for
+ * crisp text and artwork, then downsampled into a fixed 1080×1080 canvas so
+ * exports match the Instagram 1:1 post size on every machine. Fonts are
+ * embedded as data URLs for the project's selected families, fully offline.
+ */
+export async function renderSlideToCanvas(
+  node: HTMLElement,
+  typography?: Pick<ProjectSettings, 'headlineFont' | 'bodyFont'>,
+): Promise<HTMLCanvasElement> {
+  const fontEmbedCSS = await settleExportFonts(typography);
   await waitForMedia(node);
-  const fontEmbedCSS = await getFontEmbedCss(headlineFont, bodyFont);
 
   // Give layout and font metrics a beat to settle before cloning the DOM.
   await nextFrame();
@@ -213,24 +236,80 @@ export async function renderSlideToPng(
     backgroundColor: EXPORT_BACKGROUND,
     fontEmbedCSS,
     cacheBust: false,
+    style: BASE_EXPORT_STYLE,
+  });
+
+  return downsampleToExportCanvas(raster);
+}
+
+/**
+ * Rasterise everything ABOVE the slide's video backdrop (all artwork, washes,
+ * text and chrome) into a transparent 1080×1080 overlay canvas. The solid base
+ * layer and the `<video>` are filtered out so MP4 exports can composite live
+ * video frames underneath a crisp, pre-rendered overlay without re-serialising
+ * the DOM on every frame.
+ */
+export async function renderSlideOverlayToCanvas(
+  node: HTMLElement,
+  typography?: Pick<ProjectSettings, 'headlineFont' | 'bodyFont'>,
+): Promise<HTMLCanvasElement> {
+  const fontEmbedCSS = await settleExportFonts(typography);
+  const images = Array.from(node.querySelectorAll('img'));
+  await Promise.all(
+    images.map(async (image) => {
+      await waitForImageElement(image, 30_000);
+      try {
+        await image.decode();
+      } catch {
+        // load is enough for SVG images that cannot be decoded through decode().
+      }
+    }),
+  );
+
+  await nextFrame();
+  await nextFrame();
+
+  // Render the slide surface itself (not the outer stage wrapper) so its
+  // inline canvas background can be overridden to transparent.
+  const surface =
+    (node.matches('[data-slide-canvas]')
+      ? node
+      : node.querySelector<HTMLElement>('[data-slide-canvas]')) ?? node;
+
+  const raster = await toCanvas(surface, {
+    width: CANVAS_WIDTH,
+    height: CANVAS_HEIGHT,
+    canvasWidth: CANVAS_WIDTH,
+    canvasHeight: CANVAS_HEIGHT,
+    pixelRatio: getExportPixelRatio(),
+    fontEmbedCSS,
+    cacheBust: false,
+    filter: (domNode: HTMLElement) =>
+      domNode.tagName !== 'VIDEO' &&
+      !(typeof domNode.hasAttribute === 'function' && domNode.hasAttribute('data-slide-base')),
     style: {
-      transform: 'none',
-      margin: '0',
-      borderRadius: '0',
-      boxShadow: 'none',
+      ...BASE_EXPORT_STYLE,
+      backgroundColor: 'transparent',
     },
   });
 
-  // Always resample into a fixed 1080×1080 canvas. `toCanvas` multiplies its
-  // bitmap by pixelRatio, so this step guarantees exact post dimensions.
-  const output = document.createElement('canvas');
-  output.width = CANVAS_WIDTH;
-  output.height = CANVAS_HEIGHT;
-  const context = output.getContext('2d');
-  if (!context) throw new Error('Could not create the export canvas context.');
-  context.imageSmoothingEnabled = true;
-  context.imageSmoothingQuality = 'high';
-  context.drawImage(raster, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  return downsampleToExportCanvas(raster);
+}
 
-  return output.toDataURL('image/png');
+/**
+ * Rasterise a mounted 1080×1080 slide node into a PNG data URL that is always
+ * exactly 1080×1080 pixels.
+ *
+ * The DOM is rendered at the display's device pixel ratio (capped at 2×) for
+ * crisp text and artwork, then downsampled into a fixed 1080×1080 canvas so
+ * PNG downloads match the Instagram 1:1 post size on every machine. Fonts are
+ * embedded as data URLs in the generated SVG stylesheet using the project's
+ * selected headline and body families, so exports render identically offline.
+ */
+export async function renderSlideToPng(
+  node: HTMLElement,
+  typography?: Pick<ProjectSettings, 'headlineFont' | 'bodyFont'>,
+): Promise<string> {
+  const canvas = await renderSlideToCanvas(node, typography);
+  return canvas.toDataURL('image/png');
 }

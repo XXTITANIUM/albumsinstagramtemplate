@@ -37,6 +37,11 @@ interface SaveProjectPayload {
   content: string;
 }
 
+interface SaveMp4Payload {
+  defaultName: string;
+  dataUrl: string;
+}
+
 function safeName(name: string, fallback: string): string {
   const base = path.basename(String(name || '')).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').trim();
   return base.length > 0 ? base.slice(0, 140) : fallback;
@@ -47,6 +52,22 @@ function decodePngDataUrl(dataUrl: string): Buffer {
     throw new Error('The export did not produce a valid PNG image.');
   }
   return Buffer.from(dataUrl.slice('data:image/png;base64,'.length), 'base64');
+}
+
+function decodeMp4DataUrl(dataUrl: string): Buffer {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:video/mp4;base64,')) {
+    throw new Error('The export did not produce a valid MP4 video.');
+  }
+  const mp4 = Buffer.from(dataUrl.slice('data:video/mp4;base64,'.length), 'base64');
+  if (
+    mp4.length < 16 ||
+    mp4.subarray(4, 8).toString('latin1') !== 'ftyp' ||
+    !mp4.includes(Buffer.from('moov')) ||
+    !mp4.includes(Buffer.from('mdat'))
+  ) {
+    throw new Error('The export did not produce a valid MP4 video.');
+  }
+  return mp4;
 }
 
 function showSaveDialog(options: SaveDialogOptions) {
@@ -77,6 +98,24 @@ function registerIpcHandlers(): void {
     }
 
     await fs.writeFile(result.filePath, png);
+    return { saved: true, path: result.filePath };
+  });
+
+  ipcMain.handle('file:save-mp4', async (_event, payload: SaveMp4Payload) => {
+    const mp4 = decodeMp4DataUrl(payload.dataUrl);
+    const fileName = safeName(payload.defaultName, 'slide.mp4');
+    const result = await showSaveDialog({
+      title: 'Export slide as MP4 video',
+      defaultPath: fileName.toLowerCase().endsWith('.mp4') ? fileName : `${fileName}.mp4`,
+      buttonLabel: 'Export MP4',
+      filters: [{ name: 'MP4 video', extensions: ['mp4'] }],
+    });
+
+    if (result.canceled || !result.filePath) {
+      return { saved: false, canceled: true };
+    }
+
+    await fs.writeFile(result.filePath, mp4);
     return { saved: true, path: result.filePath };
   });
 

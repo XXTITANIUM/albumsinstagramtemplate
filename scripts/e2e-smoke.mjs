@@ -233,6 +233,280 @@ function assertPng1080x1080(filePath) {
   return info;
 }
 
+function collectBoxes(buffer, start, end) {
+  const boxes = [];
+  let offset = start;
+  while (offset + 8 <= end) {
+    let size = buffer.readUInt32BE(offset);
+    const type = buffer.subarray(offset + 4, offset + 8).toString('latin1');
+    let header = 8;
+    if (size === 1 && offset + 16 <= end) {
+      size = Number(buffer.readBigUInt64BE(offset + 8));
+      header = 16;
+    } else if (size === 0) {
+      size = end - offset;
+    }
+    if (size < header || offset + size > end) break;
+    boxes.push({ type, start: offset, end: offset + size, header });
+    offset += size;
+  }
+  return boxes;
+}
+
+function inspectMp4(filePath) {
+  assert.ok(fs.existsSync(filePath), `Expected MP4 at ${filePath}`);
+  const buffer = fs.readFileSync(filePath);
+  assert.ok(buffer.length > 10_000, `${path.basename(filePath)} is suspiciously small (${buffer.length} bytes)`);
+  assert.equal(buffer.subarray(4, 8).toString('latin1'), 'ftyp', `${filePath} is not an MP4`);
+  const top = collectBoxes(buffer, 0, buffer.length);
+  const brand = buffer.subarray(8, 12).toString('latin1');
+  const moov = top.find((box) => box.type === 'moov');
+  assert.ok(moov, `${filePath} is missing the moov box`);
+  const moovBoxes = collectBoxes(buffer, moov.start + moov.header, moov.end);
+  const mvhd = moovBoxes.find((box) => box.type === 'mvhd');
+  assert.ok(mvhd, `${filePath} is missing mvhd`);
+  const payload = mvhd.start + mvhd.header;
+  const version = buffer[payload];
+  const timescale = version === 1 ? buffer.readUInt32BE(payload + 20) : buffer.readUInt32BE(payload + 12);
+  const duration =
+    version === 1 ? Number(buffer.readBigUInt64BE(payload + 24)) : buffer.readUInt32BE(payload + 16);
+  const tracks = moovBoxes
+    .filter((box) => box.type === 'trak')
+    .map((trak) => {
+      const boxes = collectBoxes(buffer, trak.start + trak.header, trak.end);
+      const tkhd = boxes.find((box) => box.type === 'tkhd');
+      const mdia = boxes.find((box) => box.type === 'mdia');
+      const mdiaBoxes = mdia ? collectBoxes(buffer, mdia.start + mdia.header, mdia.end) : [];
+      const hdlr = mdiaBoxes.find((box) => box.type === 'hdlr');
+      const minf = mdiaBoxes.find((box) => box.type === 'minf');
+      const minfBoxes = minf ? collectBoxes(buffer, minf.start + minf.header, minf.end) : [];
+      const stbl = minfBoxes.find((box) => box.type === 'stbl');
+      const stblBoxes = stbl ? collectBoxes(buffer, stbl.start + stbl.header, stbl.end) : [];
+      const stsd = stblBoxes.find((box) => box.type === 'stsd');
+      const handler = hdlr
+        ? buffer.subarray(hdlr.start + hdlr.header + 8, hdlr.start + hdlr.header + 12).toString('latin1')
+        : '';
+      const codecs = stsd
+        ? collectBoxes(buffer, stsd.start + stsd.header + 8, stsd.end).map((box) => box.type)
+        : [];
+      const width = tkhd ? buffer.readUInt32BE(tkhd.end - 8) / 65536 : 0;
+      const height = tkhd ? buffer.readUInt32BE(tkhd.end - 4) / 65536 : 0;
+      return { handler, width, height, codecs };
+    });
+  const video = tracks.find((track) => track.handler === 'vide');
+  const audio = tracks.find((track) => track.handler === 'soun');
+  assert.ok(video, `${filePath} has no video track`);
+  assert.ok(audio, `${filePath} has no audio track`);
+  assert.ok(video.codecs.includes('avc1'), `${filePath} is not H.264/AVC video (${video.codecs})`);
+  assert.ok(audio.codecs.includes('mp4a'), `${filePath} is not AAC audio (${audio.codecs})`);
+  return {
+    bytes: buffer.length,
+    brand,
+    durationSeconds: duration / timescale,
+    video,
+    audio,
+    hasMfra: top.some((box) => box.type === 'mfra'),
+  };
+}
+
+/** Decode an exported MP4 inside Chromium to verify video frames, motion and AAC audio. */
+async function probeMp4Playback(page, filePath) {
+  const base64 = fs.readFileSync(filePath).toString('base64');
+  return page.evaluate(async (data) => {
+    const binary = atob(data);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    const blob = new Blob([bytes], { type: 'video/mp4' });
+    const url = URL.createObjectURL(blob);
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.src = url;
+    try {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Exported MP4 load timed out')), 15_000);
+        video.onloadeddata = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        video.onerror = () => {
+          clearTimeout(timer);
+          reject(new Error('Exported MP4 failed to load in Chromium'));
+        };
+      });
+      const sampleFrame = async (time) => {
+        video.currentTime = time;
+        await new Promise((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            resolve();
+          };
+          video.onseeked = finish;
+          setTimeout(finish, 2000);
+        });
+        const canvas = document.createElement('canvas');
+        canvas.width = 216;
+        canvas.height = 216;
+        const context = canvas.getContext('2d');
+        context.drawImage(video, 0, 0, 216, 216);
+        const pixels = context.getImageData(0, 0, 216, 216).data;
+        let colored = 0;
+        let bright = 0;
+        let sum = 0;
+        for (let index = 0; index < pixels.length; index += 4) {
+          const r = pixels[index];
+          const g = pixels[index + 1];
+          const b = pixels[index + 2];
+          if (Math.max(r, g, b) - Math.min(r, g, b) > 12) colored += 1;
+          if (r > 190 && g > 190 && b > 190) bright += 1;
+          sum += r + g + b;
+        }
+        return { colored, bright, sum };
+      };
+      const frameA = await sampleFrame(0.3);
+      const frameB = await sampleFrame(1.6);
+      let audio;
+      try {
+        const buffer = await blob.arrayBuffer();
+        const audioContext = new OfflineAudioContext(1, 44_100, 44_100);
+        const decoded = await audioContext.decodeAudioData(buffer.slice(0));
+        const channel = decoded.getChannelData(0);
+        let peak = 0;
+        let energy = 0;
+        for (let index = 0; index < channel.length; index += 1) {
+          const value = channel[index];
+          if (Math.abs(value) > peak) peak = Math.abs(value);
+          energy += value * value;
+        }
+        audio = {
+          duration: decoded.duration,
+          channels: decoded.numberOfChannels,
+          sampleRate: decoded.sampleRate,
+          peak,
+          rms: Math.sqrt(energy / channel.length),
+        };
+      } catch (error) {
+        audio = { error: String(error) };
+      }
+      return {
+        duration: video.duration,
+        width: video.videoWidth,
+        height: video.videoHeight,
+        frameA,
+        frameB,
+        audio,
+      };
+    } finally {
+      video.removeAttribute('src');
+      video.load();
+      URL.revokeObjectURL(url);
+    }
+  }, base64);
+}
+
+/** Generate a short looping WebM with animated colour frames and a 440 Hz tone. */
+async function createToneClip(page, filePath) {
+  await page.evaluate(() => {
+    document.getElementById('e2e-tone-clip')?.remove();
+    const button = document.createElement('button');
+    button.id = 'e2e-tone-clip';
+    button.type = 'button';
+    button.textContent = 'generate tone clip';
+    button.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99999;padding:8px;';
+    button.addEventListener('click', () => {
+      const run = async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 480;
+        canvas.height = 480;
+        // The canvas must be in the document and painted via rAF so Chromium
+        // captures frames immediately for the new MediaStream.
+        canvas.style.cssText = 'position:fixed;left:-9999px;top:0;width:480px;height:480px;';
+        document.body.appendChild(canvas);
+        const ctx = canvas.getContext('2d');
+        let frame = 0;
+        let running = true;
+        const paint = () => {
+          const hue = (frame * 17) % 360;
+          const gradient = ctx.createLinearGradient(0, 0, 480, 480);
+          gradient.addColorStop(0, `hsl(${hue} 95% 55%)`);
+          gradient.addColorStop(0.5, `hsl(${(hue + 80) % 360} 95% 50%)`);
+          gradient.addColorStop(1, `hsl(${(hue + 160) % 360} 95% 55%)`);
+          ctx.fillStyle = gradient;
+          ctx.fillRect(0, 0, 480, 480);
+          ctx.fillStyle = `hsl(${(hue + 40) % 360} 95% 70%)`;
+          ctx.beginPath();
+          ctx.arc(
+            240 + Math.cos(frame / 10) * 120,
+            240 + Math.sin(frame / 10) * 120,
+            70,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+          frame += 1;
+        };
+        paint();
+        const stream = canvas.captureStream(30);
+        const audioCtx = new AudioContext();
+        await audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = 440;
+        const gain = audioCtx.createGain();
+        gain.gain.value = 0.5;
+        const dest = audioCtx.createMediaStreamDestination();
+        osc.connect(gain).connect(dest);
+        osc.start();
+        for (const track of dest.stream.getAudioTracks()) stream.addTrack(track);
+        const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+          ? 'video/webm;codecs=vp8,opus'
+          : 'video/webm';
+        const recorder = new MediaRecorder(stream, { mimeType: mime });
+        const chunks = [];
+        recorder.ondataavailable = (event) => {
+          if (event.data?.size) chunks.push(event.data);
+        };
+        const stopped = new Promise((resolve) => {
+          recorder.onstop = () => resolve();
+        });
+        recorder.start();
+        const loop = () => {
+          if (!running) return;
+          paint();
+          requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+        await new Promise((resolve) => setTimeout(resolve, 1600));
+        running = false;
+        paint();
+        recorder.stop();
+        await stopped;
+        canvas.remove();
+        osc.stop();
+        stream.getTracks().forEach((track) => track.stop());
+        await audioCtx.close();
+        const blob = new Blob(chunks, { type: 'video/webm' });
+        const buffer = new Uint8Array(await blob.arrayBuffer());
+        let binary = '';
+        for (let index = 0; index < buffer.length; index += 0x8000) {
+          binary += String.fromCharCode(...buffer.subarray(index, index + 0x8000));
+        }
+        return btoa(binary);
+      };
+      window.__e2eToneClip = run();
+    });
+    document.body.appendChild(button);
+  });
+  await page.locator('#e2e-tone-clip').click();
+  const base64 = await page.evaluate(() => window.__e2eToneClip);
+  await page.evaluate(() => document.getElementById('e2e-tone-clip')?.remove());
+  fs.writeFileSync(filePath, Buffer.from(base64, 'base64'));
+  assert.ok(fs.statSync(filePath).size > 5000, 'generated a WebM clip with audio');
+}
+
 let app;
 let page;
 
@@ -265,6 +539,7 @@ try {
     assert.equal(await toolbar.getByRole('button', { name: label }).count(), 1, `toolbar has ${label}`);
   }
   assert.equal(await page.getByRole('button', { name: 'Export carousel' }).count(), 1);
+  assert.equal(await page.getByRole('button', { name: 'Export MP4' }).count(), 1);
   assert.equal(await page.getByRole('button', { name: 'Export slide' }).count(), 1);
   await page.screenshot({ path: path.join(screenshotsDir, '01-initial-workspace.png') });
 
@@ -528,7 +803,28 @@ try {
   const single = assertPng1080x1080(path.join(outDir, 'slide-02.png'));
   console.log(`   single export: slide-02.png ${single.width}×${single.height}, ${single.bytes} bytes`);
 
+  // Static slide → silent 5-second 1080×1080 H.264/AAC MP4.
   await clearToasts(page);
+  await selectSlide(page, 0);
+  await page.getByRole('button', { name: 'Export MP4' }).click();
+  await waitForToast(page, /Exported slide-01\.mp4 \(1080 × 1080, 5s MP4\)/, 60_000);
+  const staticMp4 = inspectMp4(path.join(outDir, 'slide-01.mp4'));
+  assert.equal(staticMp4.video.width, 1080, 'static MP4 width');
+  assert.equal(staticMp4.video.height, 1080, 'static MP4 height');
+  assert.ok(Math.abs(staticMp4.durationSeconds - 5) <= 0.5, `static MP4 duration ${staticMp4.durationSeconds}s`);
+  assert.ok(staticMp4.hasMfra, 'static MP4 is finalized with an mfra index');
+  const staticPlayback = await probeMp4Playback(page, path.join(outDir, 'slide-01.mp4'));
+  assert.equal(staticPlayback.width, 1080);
+  assert.equal(staticPlayback.height, 1080);
+  assert.ok(Math.abs(staticPlayback.duration - 5) <= 0.6, 'static MP4 plays as ~5s');
+  assert.ok(staticPlayback.frameA.bright > 1000, 'static MP4 contains the rendered slide text');
+  assert.ok(staticPlayback.audio.rms < 0.01, `static MP4 audio stays silent (rms ${staticPlayback.audio.rms})`);
+  console.log(
+    `   static MP4: slide-01.mp4 ${staticMp4.bytes} bytes, ${staticMp4.durationSeconds.toFixed(2)}s, audio rms ${staticPlayback.audio.rms.toFixed(4)}`,
+  );
+
+  await clearToasts(page);
+  await selectSlide(page, 1);
   const carouselStarted = Date.now();
   await page.getByRole('button', { name: 'Export carousel' }).click();
   await waitForToast(page, /Exported 8 PNGs \(slide-01\.png → slide-08\.png\)/, 180_000);
@@ -868,6 +1164,53 @@ try {
     return colored;
   }, `data:image/png;base64,${fs.readFileSync(path.join(outDir, 'slide-01.png')).toString('base64')}`);
   assert.ok(videoPixels > 1500, `exported PNG contains the decoded video frame (${videoPixels} tinted samples)`);
+
+  // Replace the silent fixture with a generated WebM that carries a 440 Hz tone,
+  // then record a 5-second MP4 with sound enabled and verify moving video,
+  // composited text, and audible AAC audio in the file.
+  const toneClip = path.join(tempRoot, 'tone-clip.webm');
+  await createToneClip(page, toneClip);
+  await clearToasts(page);
+  await videoInspector.locator('input[type=file]').first().setInputFiles(toneClip);
+  await videoInspector.getByText('Video ready').waitFor({ state: 'visible', timeout: 10_000 });
+  await page.waitForFunction(
+    () => {
+      const preview = document.querySelector(
+        '[data-preview-frame] [data-slide-canvas] video[data-slide-video="watermark"]',
+      );
+      return Boolean(
+        preview &&
+          preview.readyState >= 2 &&
+          preview.videoWidth > 0 &&
+          preview.muted === false &&
+          preview.paused === false,
+      );
+    },
+    null,
+    { timeout: 20_000 },
+  );
+  const mp4Started = Date.now();
+  await page.getByRole('button', { name: 'Export MP4' }).click();
+  await waitForToast(page, /Exported slide-01\.mp4 \(1080 × 1080, 5s MP4\)/, 60_000);
+  const videoMp4 = inspectMp4(path.join(outDir, 'slide-01.mp4'));
+  assert.equal(videoMp4.video.width, 1080, 'video MP4 width');
+  assert.equal(videoMp4.video.height, 1080, 'video MP4 height');
+  assert.ok(Math.abs(videoMp4.durationSeconds - 5) <= 0.5, `video MP4 duration ${videoMp4.durationSeconds}s`);
+  assert.ok(videoMp4.hasMfra, 'video MP4 is finalized with an mfra index');
+  const videoPlayback = await probeMp4Playback(page, path.join(outDir, 'slide-01.mp4'));
+  assert.equal(videoPlayback.width, 1080);
+  assert.equal(videoPlayback.height, 1080);
+  assert.ok(Math.abs(videoPlayback.duration - 5) <= 0.6, 'video MP4 plays as ~5s');
+  assert.ok(videoPlayback.frameA.colored > 5000, 'MP4 contains the video backdrop pixels');
+  assert.ok(videoPlayback.frameB.colored > 5000, 'MP4 contains later video backdrop frames');
+  assert.ok(videoPlayback.frameA.bright > 1000, 'MP4 contains the composited slide text');
+  assert.notEqual(videoPlayback.frameA.sum, videoPlayback.frameB.sum, 'MP4 backdrop animates');
+  assert.ok(videoPlayback.audio.rms > 0.05, `MP4 captures audible video sound (rms ${videoPlayback.audio.rms})`);
+  assert.ok(videoPlayback.audio.peak > 0.1, `MP4 audio peak ${videoPlayback.audio.peak}`);
+  assert.ok(videoPlayback.audio.duration > 4.5, 'MP4 audio spans the clip');
+  console.log(
+    `   video MP4: slide-01.mp4 ${videoMp4.bytes} bytes in ${((Date.now() - mp4Started) / 1000).toFixed(1)}s, ${videoMp4.durationSeconds.toFixed(2)}s, audio rms ${videoPlayback.audio.rms.toFixed(3)}`,
+  );
 
   assert.deepEqual(pageErrors, [], 'renderer produced no console errors or uncaught exceptions');
   console.log('\nE2E smoke test passed.');

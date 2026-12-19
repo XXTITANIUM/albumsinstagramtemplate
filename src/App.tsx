@@ -10,6 +10,7 @@ import { Toasts, type ToastItem, type ToastTone } from './components/ui/Toasts';
 import { Workspace } from './components/Workspace';
 import { createDemoProject } from './data/demo';
 import { slideExportFileName } from './lib/export';
+import { slideMp4FileName } from './lib/videoExport';
 import {
   batchAlbumToTop5Item,
   normalizeProject,
@@ -19,6 +20,7 @@ import {
 import {
   copyTextToClipboard,
   openProjectFile,
+  saveMp4File,
   savePngFile,
   savePngSequence,
   saveProjectFile,
@@ -431,6 +433,36 @@ export default function App() {
     }
   }, [project.slides, pushToast, selectedIndex]);
 
+  const handleExportMp4 = useCallback(async () => {
+    if (exportLockRef.current) return;
+    const stage = stageRef.current;
+    const slide = project.slides[selectedIndex];
+    if (!stage || !slide) return;
+
+    exportLockRef.current = true;
+    setExporting({ kind: 'mp4', current: 1, total: 1 });
+    try {
+      const dataUrl = await stage.renderSlideMp4(selectedIndex);
+      const fileName = slideMp4FileName(selectedIndex);
+      const result = await saveMp4File(fileName, dataUrl);
+      if (result.saved) {
+        pushToast(
+          result.path
+            ? `Exported ${fileName} (1080 × 1080, 5s MP4) to ${result.path}`
+            : `Exported ${fileName} (1080 × 1080, 5s MP4).`,
+          'success',
+        );
+      } else if (result.canceled) {
+        pushToast('Export canceled.', 'info');
+      }
+    } catch (error) {
+      pushToast(`Could not export the MP4: ${errorMessage(error)}`, 'error');
+    } finally {
+      exportLockRef.current = false;
+      setExporting(null);
+    }
+  }, [project.slides, pushToast, selectedIndex]);
+
   const handleExportCarousel = useCallback(async () => {
     if (exportLockRef.current) return;
     const stage = stageRef.current;
@@ -570,6 +602,9 @@ export default function App() {
         onExportSlide={() => {
           void handleExportSlide();
         }}
+        onExportMp4={() => {
+          void handleExportMp4();
+        }}
         onExportCarousel={() => {
           void handleExportCarousel();
         }}
@@ -635,7 +670,7 @@ export default function App() {
         onLoadDemo={handleLoadDemoProject}
       />
 
-      {/* Off-screen 1:1 render target for PNG export */}
+      {/* Off-screen 1:1 render target for PNG and MP4 exports */}
       <ExportStage ref={stageRef} project={project} />
 
       <Toasts toasts={toasts} onDismiss={dismissToast} />

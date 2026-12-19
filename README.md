@@ -2,7 +2,7 @@
 
 A cross-platform desktop design studio for turning album covers, artist photos and music metadata into polished **1080 × 1080 (1:1)** editorial carousel slides for Instagram posts.
 
-Built with **Electron, React, TypeScript, Tailwind CSS and `html-to-image`**. Everything works offline: fonts are bundled, uploaded images and videos are inlined as data URLs, and PNG exports embed the exact typography you see in the live preview.
+Built with **Electron, React, TypeScript, Tailwind CSS and `html-to-image`**. Everything works offline: fonts are bundled, uploaded images and videos are inlined as data URLs, and PNG and MP4 exports embed the exact typography you see in the live preview.
 
 ![Albums Collector Studio workspace](docs/screenshots/studio.png)
 
@@ -30,7 +30,7 @@ Built with **Electron, React, TypeScript, Tailwind CSS and `html-to-image`**. Ev
 - **Consistent carousel chrome** on every slide: stacked record-mark and brand wordmark top-left, the project name as the top-right kicker with the optional year beneath it, circular prev/next arrows, and bottom pagination dots. The kicker follows the **Project name** field live (a trailing year such as `2026` is stripped so it does not duplicate the year line), and leaving **Year** blank hides the year line. In the centre workspace the arrows and dots are clickable.
 - **Live preview** scaled responsively to any window size, with a bottom status chip showing slide position, template name and canvas size.
 - **Contextual inspector** for the selected slide: photo/video dropzones (click-to-browse and drag-and-drop; still images for album artwork), text fields, color-coded hype dropdown, projection slider + numeric input (1–100), watermark toggle/opacity slider for templates that support it, per-slide **Play video with sound** toggle and volume slider when the backdrop is a video, and a collapsible Top 5 repeater (up to five albums).
-- **Photo and video backgrounds**: background, backdrop, editorial photo and Featured hero dropzones accept still images plus **MP4, M4V, WEBM, OGV/OGG or MOV** clips up to 80 MB. Videos loop muted by default in the live preview. When a slide's backdrop is a video, turn on **Play video with sound** in the inspector to unmute that slide in the workspace preview (with an optional volume slider); thumbnails, template previews and the export stage always stay silent to avoid duplicate audio. PNG exports capture the currently displayed frame.
+- **Photo and video backgrounds**: background, backdrop, editorial photo and Featured hero dropzones accept still images plus **MP4, M4V, WEBM, OGV/OGG or MOV** clips up to 80 MB. Videos loop muted by default in the live preview. When a slide's backdrop is a video, turn on **Play video with sound** in the inspector to unmute that slide in the workspace preview and MP4 exports (with an optional volume slider); thumbnails, template previews and the export stage stay silent to avoid duplicate audio. PNG exports capture the currently displayed frame; MP4 exports record the looping video.
 - **Slide deck sidebar**: add slides from the template gallery, select, duplicate, delete, drag to reorder, or reorder with the keyboard. Thumbnails re-render live.
 - **Project settings**: brand name, optional year, headline font, body font and accent color (seven presets plus a custom color picker). Choose from six bundled headline families with live `Aa` previews (**Anton**, **Bebas Neue**, **Oswald**, **Archivo Black**, **Playfair Display**, **Space Grotesk**) and four body families (**Inter**, **DM Sans**, **Space Grotesk**, **Oswald**). Every font ships locally via `@fontsource`, so selections apply instantly to the workspace, thumbnails, template gallery and PNG exports offline, and persist in saved projects and autosave. The default accent is Electric Violet `#6C5CE7`; changing it re-themes the chrome, highlights and hover states. Clear the **Year** field to hide the year from every slide (reloads and saved projects keep it blank).
 - **PNG export through Electron**:
@@ -38,6 +38,11 @@ Built with **Electron, React, TypeScript, Tailwind CSS and `html-to-image`**. Ev
   - **Export carousel** writes the whole deck in order as `slide-01.png`, `slide-02.png`, …
   - Output is always **1080 × 1080** (1:1 Instagram post) with the project's selected headline and body font files embedded as data URLs, so exports look identical on any machine.
   - Exports supersample at the display's `devicePixelRatio` (capped at 2×) for crisp text and artwork, then downsample into a fixed 1080 × 1080 canvas so every PNG is exactly 1080 × 1080 on any display.
+- **MP4 export through Electron**:
+  - **MP4** (in the toolbar, `aria-label="Export MP4"`) writes the active slide as `slide-NN.mp4`, e.g. `slide-01.mp4`.
+  - Output is always **1080 × 1080, 30 fps, 5 seconds**, encoded as H.264 video + AAC audio in an MP4 container; the clip is rendered live, so allow ~5 seconds for recording plus rasterisation.
+  - Static slides hold a crisp 5-second still clip. Video backdrops loop live for the full 5 seconds and are composited under the slide's text, gradients, watermarks and chrome with their real opacity, blur, filter and scale. When **Play video with sound** is enabled for the slide, its video audio is recorded at the selected volume; otherwise the MP4 carries a silent AAC track so the file stays broadly compatible.
+  - Works fully offline for bundled fonts, images and uploaded/data-URL media. Exports are saved through the native save dialog, with a browser download fallback in the web preview.
 - **Project persistence**: Save/Load `.json` files, Copy JSON to the clipboard, start a fresh **New project** (a one-slide blank deck that keeps your year, brand, accent and both font choices) or restore the six-slide demo, and automatic local autosave to IndexedDB so closing the app does not lose your work.
 - **Batch metadata import**: paste or upload a JSON array of albums and generate slides in bulk — one Single Album slide per album, grouped Top 5 ranking slides, or replace the albums inside an existing Top 5 slide.
 - **Polished studio UI**: dark charcoal base, subtle purple glows, accessible controls, toast notifications, responsive layout, and keyboard shortcuts.
@@ -89,10 +94,10 @@ The helper is `scripts/create-desktop-shortcut.mjs`: it copies `release/win-unpa
 
 | Area | What you can do |
 | --- | --- |
-| **Toolbar** | Rename the project — the window title and the top-right kicker on every slide update live — see slide count, start a **New project** (blank deck or demo), Save / Load project JSON, Copy JSON, Batch import metadata, Export carousel, Export slide. Export buttons show live progress (`Exporting 3/6`) and lock while rendering. |
+| **Toolbar** | Rename the project — the window title and the top-right kicker on every slide update live — see slide count, start a **New project** (blank deck or demo), Save / Load project JSON, Copy JSON, Batch import metadata, Export carousel, MP4, Export slide. Export buttons show live progress (`Exporting 3/6`, `Rendering video`) and lock while rendering. |
 | **Left sidebar** | Reorder the deck (drag a card, or focus its select button and use `Alt+↑` / `Alt+↓`), duplicate (`Alt+D`), delete (`Alt+Delete` / `Alt+Backspace`), and edit project-wide Brand name, Year (leave blank to hide the year on slides), Headline font, Body font and Accent color. |
 | **Centre workspace** | Live scaled preview of the selected square slide at 1080 × 1080, responsive via `max-width: 100%`. Use the round side arrows, bottom dots, or `←` / `→` to move between slides. |
-| **Right inspector** | Edits the selected slide only. Cover headlines and editorial headlines are one line per row and auto-fit to the canvas. Top 5 items expand one at a time to edit cover, billing, metadata, hype, projection, and can be added/removed up to five. Video backdrops also expose the **Play video with sound** toggle and volume slider for the live preview. |
+| **Right inspector** | Edits the selected slide only. Cover headlines and editorial headlines are one line per row and auto-fit to the canvas. Top 5 items expand one at a time to edit cover, billing, metadata, hype, projection, and can be added/removed up to five. Video backdrops also expose the **Play video with sound** toggle and volume slider for the live preview and MP4 exports. |
 | **Template gallery** | Opened by **Add slide**. Pick one of five templates with a live sample preview; double-click a card or press **Add … slide** to append it. New slides inherit the current project settings. |
 | **New project dialog** | Opened from **New** in the toolbar. Starts a blank one-slide project (Cover template; keeps Year, Brand name, Accent color and both font choices) or restores the bundled six-slide demo project. |
 
@@ -141,9 +146,10 @@ The accent is exposed as the CSS variable `--accent-rgb` on the app root, so Tai
 
 - **Canvas:** fixed 1080 × 1080 CSS pixels (1:1), rendered at `pixelRatio: getExportPixelRatio()` (display `window.devicePixelRatio`, clamped to 1–2) and downsampled into an exact 1080 × 1080 PNG with background `#090A10`. The live preview and thumbnails keep the same square aspect ratio and stay responsive with CSS `max-width: 100%` / transform scaling.
 - **Navigation chrome:** workspace and thumbnail previews show the side arrows and bottom pagination dots, but both are omitted from exported PNGs so the exported artwork is clean.
-- **File names:** every exported PNG is named `slide-NN.png` (`slide-01.png`, `slide-02.png`, …), whether you export one slide or the full carousel. For the carousel, choose a destination folder once and all files are written there in deck order.
-- **How it works:** `src/components/ExportStage.tsx` keeps an off-screen 1:1 render of every slide mounted. `src/lib/export.ts` waits for the selected fonts, images and videos to decode, builds a `@font-face` stylesheet from the bundled woff2 files for the project's headline and body families, calls `html-to-image`'s `toCanvas` at the device pixel ratio, then downsamples the raster into a fixed 1080 × 1080 canvas before returning the PNG data URL. The Electron main process validates the `data:image/png;base64,` payload and writes the PNG bytes to disk.
-- **Images and videos:** uploaded files are read as data URLs, and the bundled demo artwork is inlined by Vite, so offline previews and exports work without a server. Background, backdrop, editorial photo and Featured hero dropzones also accept looping video (MP4/M4V/WEBM/OGV/OGG/MOV, up to 80 MB); album artwork and cover thumbnails remain still images. Each slide's video plays muted by default; when selected, **Play video with sound** (plus the volume slider) unmutes it in the live workspace preview only, while thumbnails, template previews and the export stage remain muted. Because PNG is a still format, exporting a slide with a video captures its current frame. If you reference remote `https://` image or video URLs in project or batch JSON, they must be reachable and CORS-accessible at export time.
+- **File names:** every exported PNG is named `slide-NN.png` (`slide-01.png`, `slide-02.png`, …), whether you export one slide or the full carousel; MP4 exports are named `slide-NN.mp4`. For the carousel, choose a destination folder once and all files are written there in deck order.
+- **How it works (PNG):** `src/components/ExportStage.tsx` keeps an off-screen 1:1 render of every slide mounted. `src/lib/export.ts` waits for the selected fonts, images and videos to decode, builds a `@font-face` stylesheet from the bundled woff2 files for the project's headline and body families, calls `html-to-image`'s `toCanvas` at the device pixel ratio, then downsamples the raster into a fixed 1080 × 1080 canvas before returning the PNG data URL. The Electron main process validates the `data:image/png;base64,` payload and writes the PNG bytes to disk.
+- **How it works (MP4):** `src/lib/videoExport.ts` first rasterises the slide DOM once into a transparent 1080 × 1080 overlay canvas (with the selected fonts embedded and the solid base + `<video>` filtered out), or a full still canvas for slides without video. It opens a hidden looping copy of the backdrop video, composites its frames with CSS opacity/filter/transform on top of the slide's base colour, then draws the overlay every frame into a 1080 × 1080 canvas. `canvas.captureStream(30)` plus a WebAudio `MediaStreamDestination` feed `MediaRecorder` for 5 seconds: silent by default (a zero-gain oscillator keeps a valid silent AAC track), or the video's own audio routed through `createMediaElementSource` → gain (`videoVolume`) → destination when the slide has `videoSound: true`. The recorder is stopped without a timeslice so Chromium finalises one clean MP4 (`ftyp`/`moov`/`moof`/`mfra`); the Electron main process validates the `data:video/mp4;base64,` payload (including `ftyp`, `moov` and `mdat` boxes) before writing the `.mp4` bytes.
+- **Images and videos:** uploaded files are read as data URLs, and the bundled demo artwork is inlined by Vite, so offline previews and exports work without a server. Background, backdrop, editorial photo and Featured hero dropzones also accept looping video (MP4/M4V/WEBM/OGV/OGG/MOV, up to 80 MB); album artwork and cover thumbnails remain still images. Each slide's video is muted by default; when selected, **Play video with sound** (plus the volume slider) unmutes it in the live workspace preview and is honoured by MP4 exports, while thumbnails, template previews, PNG exports and the export stage remain muted. Because PNG is a still format, exporting a slide with a video captures its current frame; **MP4** records the looping video for 5 seconds with the selected sound setting (autoplay rejection safely falls back to muted video with a silent track). If you reference remote `https://` image or video URLs in project or batch JSON, they must be reachable and CORS-accessible at export time.
 - **Limits:** up to 80 slides per project; a single batch import accepts up to 60 albums.
 
 ---
@@ -236,7 +242,7 @@ Use **Save** to write a project file and **Load** to open it. The loader is forg
 - `watermarkOpacity`: `0` disables the watermark. Template watermarks use a `0.04`–`0.38` slider; the Cover backdrop image has its own `0.04`–`0.5` opacity slider. Both values are applied directly as the rendered opacity, and the loader clamps values to `0`–`0.6`. Without a backdrop photo or video, the Cover slide uses the dark arc-glow background instead.
 - `settings.year`: optional text; set it to `""` to hide the year line on slides. A missing `year` field defaults to `2026`, while an explicitly blank value stays blank.
 - `settings.headlineFont` and `settings.bodyFont`: optional bundled family names. Missing or unrecognised values fall back to `"Anton"` and `"Inter"`. Headline choices: `Anton`, `Bebas Neue`, `Oswald`, `Archivo Black`, `Playfair Display`, `Space Grotesk`. Body choices: `Inter`, `DM Sans`, `Space Grotesk`, `Oswald`.
-- Any slide may set `videoSound: true` (default `false`) and `videoVolume` (`0`–`1`, default `1`) for its video backdrop. Explicit settings round-trip through JSON and autosave; older project files without them keep working unchanged.
+- Any slide may set `videoSound: true` (default `false`) and `videoVolume` (`0`–`1`, default `1`) for its video backdrop. The workspace preview and MP4 export unmute the slide video at that volume; thumbnails, template previews and PNG exports stay silent. Explicit settings round-trip through JSON and autosave; older project files without them keep working unchanged.
 - Image and background fields accept image data URLs/`https://` URLs plus video data URLs or video URLs (`.mp4`, `.m4v`, `.webm`, `.mov`, `.ogv`, `.ogg`) for background/backdrop/photo fields. Use `data:video/mp4;base64,…` or a reachable `https://…/clip.mp4` URL. The project name is rendered as the top-right kicker, with a trailing year stripped automatically.
 
 `Load` expects a project object; if you paste a project file into **Batch import**, it detects that and points you to **Load** instead.
@@ -300,6 +306,7 @@ src/
     validate.ts           Project + batch JSON validation and normalisation
     media.ts              Video source detection and accepted video formats
     export.ts             html-to-image pipeline, waitForFonts / waitForMedia, file naming
+    videoExport.ts        Offline MP4 recording: overlay raster, live video compositing, WebAudio, MediaRecorder
     fonts.ts              Collects selected bundled woff2 files into @font-face CSS for export
     typography.ts         Curated headline/body font options, normalisation and CSS stacks
     platform.ts           Electron IPC wrappers with browser-preview fallbacks
@@ -320,7 +327,7 @@ src/
     TemplatePicker.tsx    Add-slide gallery with live sample previews
     BatchImportModal.tsx  Metadata paste/upload, validation preview and modes
     NewProjectModal.tsx   Blank project / restore demo confirmation dialog
-    ExportStage.tsx       Off-screen 1:1 export renderer
+    ExportStage.tsx       Off-screen 1:1 export renderer (PNG and MP4)
     slides/               SlideCanvas, SlideChrome, 5 template components, shared layers, fit.ts
     ui/                   Modal, fields, ImageDropzone, Toasts
 tests/                    Vitest unit + server-rendered slide tests (fixtures/tiny-clip.webm for E2E)
@@ -334,16 +341,16 @@ docs/screenshots/         README screenshots
 
 ### Electron security
 
-- `contextIsolation: true`, `nodeIntegration: false`, and only a narrow preload API (`savePng`, `savePngSequence`, `saveProject`, `openProject`, `copyText`) is exposed.
+- `contextIsolation: true`, `nodeIntegration: false`, and only a narrow preload API (`savePng`, `savePngSequence`, `saveMp4`, `saveProject`, `openProject`, `copyText`) is exposed.
 - The renderer has a Content Security Policy in `index.html`: scripts are restricted to the bundle, fonts are `self`/`data:`, images and media allow `self`, `data:`, `blob:` and `https:`, and remote connections are limited to the app origins. Navigation away from the app is blocked; external `http(s)` links open in the system browser via `shell.openExternal`.
-- All file writes happen in the main process after a native dialog choice, and PNG payloads are validated as `data:image/png;base64,` before decoding.
+- All file writes happen in the main process after a native dialog choice. PNG payloads are validated as `data:image/png;base64,` and MP4 payloads as `data:video/mp4;base64,` with MP4 `ftyp`/`moov`/`mdat` boxes before decoding and writing.
 
 ---
 
 ## Testing
 
 ```bash
-npm test              # Vitest: 89 unit + rendered-markup tests (9 files)
+npm test              # Vitest: 100 unit + rendered-markup tests (10 files)
 npm run test:e2e      # end-to-end Electron smoke test (run `npm run build` first)
 npm run typecheck     # tsc --noEmit for renderer + electron projects
 ```
@@ -358,6 +365,7 @@ npm run typecheck     # tsc --noEmit for renderer + electron projects
 - `typography.test.ts` — bundled headline/body font choices, name normalisation and fallback stacks/weights.
 - `fit.test.ts` — display-font fallback measurement and headline auto-fit width/height limits.
 - `export.test.ts` — fixed 1080 × 1080 canvas constants and device-pixel-ratio export supersampling (clamped to 1–2×).
+- `videoExport.test.ts` — MP4 file naming, 5-second/30 fps/bitrate constants, H.264+AAC MIME preference/fallback, per-slide video sound/volume resolution, and CSS matrix/transform-origin parsing for video compositing.
 - `slides.test.tsx` — server-rendered markup for the slide chrome (project-name kicker, optional year, selected font families) and all five templates, including static vs interactive buttons, hidden navigation chrome for exports, accent/footer highlighting, placeholder covers, muted-by-default video backdrops and badge colours.
 
 **E2E (`scripts/e2e-smoke.mjs`)** drives the built app with Playwright's Electron support and isolated throwaway user data. It:
@@ -369,9 +377,12 @@ npm run typecheck     # tsc --noEmit for renderer + electron projects
 5. Adds a slide from the template gallery, drag-reorders cards, then exercises `Alt+↑`, `Alt+D` and `Alt+Delete`.
 6. Changes year, brand name and accent color, checking `--accent-rgb` and live preview text.
 7. Batch imports invalid JSON, seven Top 5 albums, a Replace Top 5 batch and one Single Album slide.
-8. Stubs only the native dialogs and exercises the real Electron IPC pipeline: single slide PNG, eight-slide carousel export (verifying PNG dimensions 1080 × 1080 and sequential names), Save/Load/Copy project JSON, `Ctrl+S`, and IndexedDB autosave across an app restart.
+8. Stubs only the native dialogs and exercises the real Electron IPC pipeline: single slide PNG, a static 5-second 1080 × 1080 MP4 (validated for H.264/AAC tracks, 1080 × 1080 `tkhd`, ~5 s `mvhd` duration, `mfra` finalisation, rendered text and silent audio), eight-slide carousel PNG export (1080 × 1080 dimensions and sequential names), Save/Load/Copy project JSON, `Ctrl+S`, and IndexedDB autosave across an app restart.
 9. Opens the **New project** dialog: starts a blank one-slide project (keeping the year, brand and accent), then restores the bundled six-slide demo project.
-10. Renames the project, clears the year, chooses Playfair Display + DM Sans from the project settings, reloads to verify name/year/fonts persist, compares PNG exports across two selected headline fonts, uploads a real WebM clip as the Cover backdrop, confirms muted looping preview and the **Play video with sound** toggle (while the export stage stays muted), reloads again to verify the uploaded video and sound setting persist, and verifies the exported PNG contains the video frame at 1080 × 1080.
+10. Renames the project, clears the year, chooses Playfair Display + DM Sans from the project settings, reloads to verify name/year/fonts persist, and compares PNG exports across two selected headline fonts.
+11. Uploads a real WebM clip as the Cover backdrop, confirms muted looping preview and the **Play video with sound** toggle (while the export stage stays muted), reloads to verify the uploaded video and sound setting persist, and verifies the exported PNG contains the video frame at 1080 × 1080.
+12. Replaces the backdrop with a generated WebM carrying a 440 Hz tone, exports the video slide as MP4 with sound enabled, and verifies the file plays in Chromium with animated video pixels under the composited slide text plus audible AAC audio spanning the clip.
+13. Confirms the renderer produced no console errors or uncaught exceptions.
 
 Test artifacts (screenshots and exported QA slides) are written to `.artifacts/e2e/` (gitignored); temporary user-data and export folders are removed automatically.
 

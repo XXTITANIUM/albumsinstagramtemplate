@@ -100,7 +100,7 @@ function VideoSoundControl({ sound, volume, onChange }: VideoSoundControlProps) 
       <Toggle
         checked={sound}
         label="Play video with sound"
-        description="Unmutes this slide's looping video in the live workspace preview. Thumbnails, template previews and PNG exports stay silent."
+        description="Unmutes this slide's looping video in the live workspace preview and in MP4 exports. Thumbnails, template previews and PNG exports stay silent."
         onChange={(videoSound) => onChange({ videoSound })}
       />
       {sound ? (

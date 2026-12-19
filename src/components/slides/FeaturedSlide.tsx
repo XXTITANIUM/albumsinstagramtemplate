@@ -27,7 +27,7 @@ export function FeaturedSlide({
 
   return (
     <>
-      <div className="absolute inset-0" style={{ backgroundColor: '#07080D' }} />
+      <div className="absolute inset-0" data-slide-base="" style={{ backgroundColor: '#07080D' }} />
 
       {backgroundImage ? (
         <FullBleedPhoto

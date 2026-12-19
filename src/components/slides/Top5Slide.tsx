@@ -41,7 +41,7 @@ export function Top5Slide({
 
   return (
     <>
-      <div className="absolute inset-0" style={{ backgroundColor: '#090A10' }} />
+      <div className="absolute inset-0" data-slide-base="" style={{ backgroundColor: '#090A10' }} />
 
       <WatermarkLayer
         src={backdropImage}

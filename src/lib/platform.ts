@@ -1,4 +1,9 @@
-import type { OpenProjectResult, SavePngResult, SavePngSequenceResult } from '../types/electron';
+import type {
+  OpenProjectResult,
+  SaveMp4Result,
+  SavePngResult,
+  SavePngSequenceResult,
+} from '../types/electron';
 
 function hasElectronApi(): boolean {
   return typeof window !== 'undefined' && Boolean(window.albumsAPI?.isElectron);
@@ -30,6 +35,15 @@ function downloadText(text: string, name: string, mime = 'application/json'): vo
 export async function savePngFile(defaultName: string, dataUrl: string): Promise<SavePngResult> {
   if (hasElectronApi() && window.albumsAPI) {
     return window.albumsAPI.savePng({ defaultName, dataUrl });
+  }
+  downloadDataUrl(dataUrl, defaultName);
+  return { saved: true, path: defaultName };
+}
+
+/** Save one 1080×1080 MP4 via a native save dialog (or browser download in web preview). */
+export async function saveMp4File(defaultName: string, dataUrl: string): Promise<SaveMp4Result> {
+  if (hasElectronApi() && window.albumsAPI) {
+    return window.albumsAPI.saveMp4({ defaultName, dataUrl });
   }
   downloadDataUrl(dataUrl, defaultName);
   return { saved: true, path: defaultName };

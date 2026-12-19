@@ -37,7 +37,7 @@ export function ShowcaseSlide({
 
   return (
     <>
-      <div className="absolute inset-0" style={{ backgroundColor: '#08090F' }} />
+      <div className="absolute inset-0" data-slide-base="" style={{ backgroundColor: '#08090F' }} />
 
       {/* Blurred, oversized version of the cover (or custom backdrop) */}
       <WatermarkLayer

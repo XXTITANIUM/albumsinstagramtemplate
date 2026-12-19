@@ -4,6 +4,8 @@ const albumsAPI = {
   isElectron: true,
   savePng: (payload: { defaultName: string; dataUrl: string }) =>
     ipcRenderer.invoke('file:save-png', payload),
+  saveMp4: (payload: { defaultName: string; dataUrl: string }) =>
+    ipcRenderer.invoke('file:save-mp4', payload),
   savePngSequence: (payload: { files: Array<{ name: string; dataUrl: string }> }) =>
     ipcRenderer.invoke('file:save-png-sequence', payload),
   saveProject: (payload: { defaultName: string; content: string }) =>
