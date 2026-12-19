@@ -1,4 +1,4 @@
-import { Loader2, Music2, RotateCcw, Upload, X } from 'lucide-react';
+import { Loader2, Music2, RotateCcw, Upload, Video, X } from 'lucide-react';
 import {
   useEffect,
   useMemo,
@@ -151,7 +151,21 @@ export function VideoEditPanel({ slide, onChange, onError }: VideoEditPanelProps
     };
   }, [video]);
 
-  if (!video) return null;
+  if (!video) {
+    return (
+      <div
+        className="mt-2.5 flex items-start gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 text-[10.5px] leading-relaxed text-slate-500"
+        data-video-edit-hint
+      >
+        <Video size={13} className="mt-0.5 shrink-0 text-slate-400" />
+        <span>
+          Upload or drop an MP4, WebM or MOV clip above to open the{' '}
+          <span className="font-semibold text-slate-300">video trimmer &amp; edits</span>: trim, speed,
+          framing, fades, loop modes, FPS and custom audio.
+        </span>
+      </div>
+    );
+  }
 
   const patch = (update: VideoEditPatch) => {
     onChange(patchSlideVideoEdit(slide, update));

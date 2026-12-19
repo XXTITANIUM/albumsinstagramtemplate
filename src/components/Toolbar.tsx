@@ -224,7 +224,7 @@ export function Toolbar({
             title="Export the full carousel as one video with a custom total duration"
           >
             {carouselVideoBusy ? <Loader2 size={14} className="animate-spin" /> : <Video size={14} />}
-            <span className="hidden min-[1680px]:inline">
+            <span className="hidden min-[1480px]:inline">
               {carouselVideoBusy ? 'Rendering carousel' : 'Carousel video'}
             </span>
           </button>
