@@ -1,4 +1,4 @@
-import { toCanvas } from 'html-to-image';
+﻿import { toCanvas } from 'html-to-image';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, type ProjectSettings } from '../types/project';
 import { getFontEmbedCss, waitForFonts } from './fonts';
 import { padIndex } from './utils';
@@ -16,7 +16,7 @@ export function slideExportFileName(index: number): string {
 /**
  * Device pixel ratio used to supersample exports for crisp edges.
  * The result is always 1–2; the supersampled raster is downsampled into a
- * fixed 1080×1080 output canvas, so downloads never vary in dimensions.
+ * fixed 1080×1350 output canvas, so downloads never vary in dimensions.
  */
 export function getExportPixelRatio(): number {
   const dpr =
@@ -195,7 +195,7 @@ async function settleExportFonts(
 }
 
 function downsampleToExportCanvas(raster: HTMLCanvasElement): HTMLCanvasElement {
-  // Always resample into a fixed 1080×1080 canvas. `toCanvas` multiplies its
+  // Always resample into a fixed 1080×1350 canvas. `toCanvas` multiplies its
   // bitmap by pixelRatio, so this step guarantees exact output dimensions.
   const output = document.createElement('canvas');
   output.width = CANVAS_WIDTH;
@@ -209,11 +209,11 @@ function downsampleToExportCanvas(raster: HTMLCanvasElement): HTMLCanvasElement 
 }
 
 /**
- * Rasterise a mounted 1080×1080 slide node into an exact 1080×1080 canvas.
+ * Rasterise a mounted 1080×1350 slide node into an exact 1080×1350 canvas.
  *
  * The DOM is rendered at the display's device pixel ratio (capped at 2×) for
- * crisp text and artwork, then downsampled into a fixed 1080×1080 canvas so
- * exports match the Instagram 1:1 post size on every machine. Fonts are
+ * crisp text and artwork, then downsampled into a fixed 1080×1350 canvas so
+ * exports match the Instagram 4:5 portrait post size on every machine. Fonts are
  * embedded as data URLs for the project's selected families, fully offline.
  */
 export async function renderSlideToCanvas(
@@ -244,7 +244,7 @@ export async function renderSlideToCanvas(
 
 /**
  * Rasterise everything ABOVE the slide's video backdrop (all artwork, washes,
- * text and chrome) into a transparent 1080×1080 overlay canvas. The solid base
+ * text and chrome) into a transparent 1080×1350 overlay canvas. The solid base
  * layer and the `<video>` are filtered out so MP4 exports can composite live
  * video frames underneath a crisp, pre-rendered overlay without re-serialising
  * the DOM on every frame.
@@ -297,12 +297,12 @@ export async function renderSlideOverlayToCanvas(
 }
 
 /**
- * Rasterise a mounted 1080×1080 slide node into a PNG data URL that is always
- * exactly 1080×1080 pixels.
+ * Rasterise a mounted 1080×1350 slide node into a PNG data URL that is always
+ * exactly 1080×1350 pixels.
  *
  * The DOM is rendered at the display's device pixel ratio (capped at 2×) for
- * crisp text and artwork, then downsampled into a fixed 1080×1080 canvas so
- * PNG downloads match the Instagram 1:1 post size on every machine. Fonts are
+ * crisp text and artwork, then downsampled into a fixed 1080×1350 canvas so
+ * PNG downloads match the Instagram 4:5 portrait post size on every machine. Fonts are
  * embedded as data URLs in the generated SVG stylesheet using the project's
  * selected headline and body families, so exports render identically offline.
  */

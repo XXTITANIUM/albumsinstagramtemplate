@@ -42,10 +42,10 @@ describe('SlideCanvas chrome', () => {
     }
   });
 
-  it('renders 1080×1080 canvases', () => {
+  it('renders 1080×1350 canvases', () => {
     const html = render(demo.slides[0], 0);
     expect(html).toContain('width:1080px');
-    expect(html).toContain('height:1080px');
+    expect(html).toContain('height:1350px');
     expect(html).toContain('max-width:100%');
   });
 
@@ -79,7 +79,8 @@ describe('SlideCanvas chrome', () => {
   it('applies the custom settings to the chrome', () => {
     const html = render(demo.slides[0], 0, { year: '2027', brandName: 'THE ALBUMS EDIT', accentColor: '#F0478F' });
     expect(html).toContain('2027');
-    expect(html).toContain('<span>THE ALBUMS</span><span>EDIT</span>');
+    expect(html).toContain('<div>THE ALBUMS</div><div>EDIT</div>');
+    expect(html).toContain('data-text-layer="chrome.brand"');
     expect(html).toContain('#F0478F');
     expect(html).not.toContain('2026');
   });
@@ -292,6 +293,107 @@ describe('FeaturedSlide', () => {
   });
 });
 
+describe('Text layer editing markup', () => {
+  const overridden: Slide = {
+    ...byType('cover'),
+    textOverrides: {
+      headline: { text: 'HELLO\nWORLD', x: 130, y: 210, fontSize: 120, align: 'center', lineHeight: 1.2 },
+      'chrome.year': { x: 500, align: 'center' },
+    },
+  };
+
+  it('renders overrides identically in previews, thumbnails and exports', () => {
+    const preview = renderToStaticMarkup(
+      <SlideCanvas
+        slide={overridden}
+        settings={settings}
+        index={0}
+        total={demo.slides.length}
+        interactive
+        textEditing
+        selectedLayerId="headline"
+        onSelectLayer={() => undefined}
+        onMoveLayer={() => undefined}
+      />,
+    );
+    const exported = renderToStaticMarkup(
+      <SlideCanvas
+        slide={overridden}
+        settings={settings}
+        index={0}
+        total={demo.slides.length}
+        showNavigation={false}
+      />,
+    );
+
+    for (const html of [preview, exported]) {
+      expect(html).toContain('data-text-layer="headline"');
+      expect(html).toContain('left:130px;top:210px;width:888px');
+      expect(html).toContain('font-size:120px');
+      expect(html).toContain('line-height:1.2');
+      expect(html).toContain('text-align:center');
+      expect(html).toContain('<div>HELLO</div><div>WORLD</div>');
+      expect(html).toContain('data-text-layer="chrome.year"');
+      expect(html).toContain('left:500px;top:84px');
+    }
+    // Only the live editing preview opts into selection chrome.
+    expect(preview).toContain('data-text-editing="true"');
+    expect(preview).toContain('data-selected="true"');
+    expect(preview).toContain('data-text-selection-outline');
+    expect(preview.match(/data-text-handle="(nw|ne|sw|se)"/g)).toHaveLength(4);
+    expect(exported).not.toContain('data-text-editing');
+    expect(exported).not.toContain('data-selected');
+    expect(exported).not.toContain('data-text-selection-outline');
+    expect(exported).not.toContain('data-text-handle');
+    expect(exported).not.toContain('data-snap-guide');
+  });
+
+  it('only enables selection and outlines in the interactive text-editing preview', () => {
+    const inert = renderToStaticMarkup(
+      <SlideCanvas
+        slide={overridden}
+        settings={settings}
+        index={0}
+        total={demo.slides.length}
+        textEditing
+        selectedLayerId="headline"
+      />,
+    );
+    expect(inert).not.toContain('data-text-editing');
+    expect(inert).not.toContain('data-text-selection-outline');
+    expect(inert).not.toContain('data-text-handle');
+
+    const navOnly = render(overridden, 0, {}, true);
+    expect(navOnly).not.toContain('data-text-editing');
+    expect(navOnly).not.toContain('data-text-selection-outline');
+    expect(navOnly).not.toContain('data-text-handle');
+
+    const unselected = renderToStaticMarkup(
+      <SlideCanvas
+        slide={overridden}
+        settings={settings}
+        index={0}
+        total={demo.slides.length}
+        interactive
+        textEditing
+      />,
+    );
+    expect(unselected).toContain('data-text-editing="true"');
+    expect(unselected).not.toContain('data-text-selection-outline');
+    expect(unselected).not.toContain('data-text-handle');
+  });
+
+  it('renders editable layers on every template without native buttons in static markup', () => {
+    for (const [index, slide] of demo.slides.entries()) {
+      const html = render(slide, index);
+      const layerIds = [...html.matchAll(/data-text-layer="([^"]+)"/g)].map((match) => match[1]);
+      expect(layerIds.length).toBeGreaterThanOrEqual(4);
+      expect(layerIds).toEqual(expect.arrayContaining(['chrome.brand', 'chrome.kicker', 'chrome.year']));
+      expect(html).not.toContain('<button');
+    }
+  });
+});
+
 describe('Top5Slide', () => {
   it('renders five ranked albums with artist, title, metadata and badges', () => {
     const slide = byType('top5');
@@ -315,8 +417,14 @@ describe('Top5Slide', () => {
     const withHeading = render(byType('top5'), 5);
     const withoutHeading = render({ ...byType('top5'), heading: '' }, 5);
     expect(withHeading).toContain('TOP 5 ALBUMS');
+    expect(withHeading).toContain('data-text-layer="heading"');
+    expect(withHeading).toContain('data-text-layer="row.0.artist"');
+    expect(withHeading).toContain('top:356px');
     expect(withoutHeading).not.toContain('TOP 5 ALBUMS');
-    expect(withHeading).toContain('top:240px');
-    expect(withoutHeading).toContain('top:144px');
+    expect(withoutHeading).not.toContain('data-text-layer="heading"');
+    expect(withoutHeading).not.toContain('data-text-layer="shortlist"');
+    // Without a heading the rows grow from 186px to 216px and start at y=176.
+    expect(withoutHeading).toContain('top:231px');
+    expect(withHeading).not.toContain('top:231px');
   });
 });

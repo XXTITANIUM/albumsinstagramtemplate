@@ -1,11 +1,14 @@
+import { FEATURED_LAYOUT, findTextLayer, type ResolvedTextLayer } from '../../lib/textLayers';
 import { bodyFontStack } from '../../lib/typography';
 import { withAlpha } from '../../lib/style';
-import type { FeaturedSlide as FeaturedSlideModel, ProjectSettings } from '../../types/project';
+import { CANVAS_HEIGHT, type FeaturedSlide as FeaturedSlideModel, type ProjectSettings } from '../../types/project';
+import { TextLayer } from './TextLayer';
 import { CoverPlaceholder, EmptyPhotoBackdrop, FullBleedPhoto, MetadataRow } from './shared';
 
 interface FeaturedSlideProps {
   slide: FeaturedSlideModel;
   settings: ProjectSettings;
+  layers: ResolvedTextLayer[];
   videoSound?: boolean;
   videoVolume?: number;
 }
@@ -14,6 +17,7 @@ interface FeaturedSlideProps {
 export function FeaturedSlide({
   slide,
   settings,
+  layers,
   videoSound = false,
   videoVolume = 1,
 }: FeaturedSlideProps) {
@@ -21,9 +25,9 @@ export function FeaturedSlide({
   const bodyFont = bodyFontStack(settings.bodyFont);
   const backgroundImage = slide.backgroundImage?.trim() || undefined;
   const coverImage = slide.coverImage?.trim() || undefined;
-  const artist = slide.artist.trim().toUpperCase() || 'ARTIST NAME';
-  const title = slide.title.trim() || 'Untitled album';
-  const titleFontSize = title.length > 30 ? 38 : title.length > 20 ? 42 : 48;
+  const artistLayer = findTextLayer(layers, 'artist');
+  const titleLayer = findTextLayer(layers, 'title');
+  const metadataLayer = findTextLayer(layers, 'metadata');
 
   return (
     <>
@@ -55,79 +59,92 @@ export function FeaturedSlide({
         }}
       />
 
-      {/* Bottom info bar */}
+      {/* Bottom info bar: cover thumbnail fixed on the left, text layers positioned over the canvas */}
       <div
-        className="absolute z-10 flex items-end"
-        style={{ left: 56, right: 56, bottom: 104, gap: 22 }}
+        className="absolute z-10 overflow-hidden"
+        style={{
+          left: FEATURED_LAYOUT.sideLeft,
+          top: CANVAS_HEIGHT - FEATURED_LAYOUT.barBottom - FEATURED_LAYOUT.coverSize,
+          width: FEATURED_LAYOUT.coverSize,
+          height: FEATURED_LAYOUT.coverSize,
+          borderRadius: 8,
+          border: '2px solid rgba(255,255,255,0.9)',
+          backgroundColor: '#11131C',
+          boxShadow: '0 24px 48px rgba(0,0,0,0.6)',
+        }}
       >
-        {/* Cover thumbnail */}
-        <div
-          className="relative shrink-0 overflow-hidden"
-          style={{
-            width: 132,
-            height: 132,
-            borderRadius: 8,
-            border: '2px solid rgba(255,255,255,0.9)',
-            backgroundColor: '#11131C',
-            boxShadow: '0 24px 48px rgba(0,0,0,0.6)',
-          }}
-        >
-          {coverImage ? (
-            <img
-              src={coverImage}
-              alt=""
-              draggable={false}
-              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-            />
-          ) : (
-            <CoverPlaceholder variant="compact" seed={2} fontFamily={bodyFont} />
-          )}
-        </div>
+        {coverImage ? (
+          <img
+            src={coverImage}
+            alt=""
+            draggable={false}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+          />
+        ) : (
+          <CoverPlaceholder variant="compact" seed={2} fontFamily={bodyFont} />
+        )}
+      </div>
 
-        {/* Artist, album and metadata */}
-        <div style={{ flex: 1, minWidth: 0, paddingBottom: 2 }}>
-          <div
-            style={{
-              fontFamily: bodyFont,
-              fontWeight: 800,
-              fontSize: 28,
-              lineHeight: 1.14,
-              letterSpacing: '0.065em',
-              textTransform: 'uppercase',
-              color: accent,
-              overflowWrap: 'break-word',
-            }}
-          >
-            {artist}
-          </div>
-          <div
-            style={{
-              marginTop: 6,
-              fontFamily: bodyFont,
-              fontWeight: 800,
-              fontSize: titleFontSize,
-              lineHeight: 1.06,
-              letterSpacing: '-0.025em',
-              color: '#FFFFFF',
-              overflowWrap: 'break-word',
-              textShadow: '0 4px 26px rgba(0,0,0,0.4)',
-            }}
-          >
-            {title}
-          </div>
+      {/* Artist, album and metadata as editable text layers */}
+      {artistLayer ? (
+        <TextLayer
+          layer={artistLayer}
+          width={FEATURED_LAYOUT.textWidth}
+          wrapperStyle={{ zIndex: 20 }}
+          style={{
+            fontFamily: bodyFont,
+            fontWeight: 800,
+            letterSpacing: '0.065em',
+            textTransform: 'uppercase',
+            color: accent,
+            overflowWrap: 'break-word',
+          }}
+        />
+      ) : null}
+
+      {titleLayer ? (
+        <TextLayer
+          layer={titleLayer}
+          width={FEATURED_LAYOUT.textWidth}
+          wrapperStyle={{ zIndex: 20 }}
+          style={{
+            fontFamily: bodyFont,
+            fontWeight: 800,
+            letterSpacing: '-0.025em',
+            color: '#FFFFFF',
+            overflowWrap: 'break-word',
+            textShadow: '0 4px 26px rgba(0,0,0,0.4)',
+          }}
+        />
+      ) : null}
+
+      {metadataLayer ? (
+        <TextLayer
+          layer={metadataLayer}
+          width={FEATURED_LAYOUT.textWidth}
+          wrapperStyle={{ zIndex: 20 }}
+          style={{ overflowWrap: 'break-word' }}
+        >
           <MetadataRow
             genre={slide.genre}
             country={slide.country}
             hype={slide.hype}
             projection={slide.projection}
-            fontSize={17}
-            badgeFontSize={15}
+            fontSize={metadataLayer.fontSize}
+            badgeFontSize={Math.max(11, Math.round(metadataLayer.fontSize * 0.84))}
             gap={9}
             fontFamily={bodyFont}
-            style={{ marginTop: 14 }}
+            style={{
+              justifyContent:
+                metadataLayer.align === 'center'
+                  ? 'center'
+                  : metadataLayer.align === 'right'
+                    ? 'flex-end'
+                    : 'flex-start',
+            }}
           />
-        </div>
-      </div>
+        </TextLayer>
+      ) : null}
     </>
   );
 }

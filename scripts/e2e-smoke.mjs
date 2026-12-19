@@ -225,10 +225,10 @@ function readPngInfo(filePath) {
   };
 }
 
-function assertPng1080x1080(filePath) {
+function assertPng1080x1350(filePath) {
   const info = readPngInfo(filePath);
   assert.equal(info.width, 1080, `${path.basename(filePath)} width`);
-  assert.equal(info.height, 1080, `${path.basename(filePath)} height`);
+  assert.equal(info.height, 1350, `${path.basename(filePath)} height`);
   assert.equal(info.bitDepth, 8, `${path.basename(filePath)} bit depth`);
   return info;
 }
@@ -349,10 +349,10 @@ async function probeMp4Playback(page, filePath) {
         });
         const canvas = document.createElement('canvas');
         canvas.width = 216;
-        canvas.height = 216;
+        canvas.height = 270;
         const context = canvas.getContext('2d');
-        context.drawImage(video, 0, 0, 216, 216);
-        const pixels = context.getImageData(0, 0, 216, 216).data;
+        context.drawImage(video, 0, 0, 216, 270);
+        const pixels = context.getImageData(0, 0, 216, 270).data;
         let colored = 0;
         let bright = 0;
         let sum = 0;
@@ -799,23 +799,23 @@ try {
   assert.equal(exportNavigation.exportDots, false, 'export stage omits pagination dots');
   assert.equal(exportNavigation.previewArrows, true, 'workspace preview keeps navigation arrows');
   await page.getByRole('button', { name: 'Export slide' }).click();
-  await waitForToast(page, /Exported slide-02\.png \(1080 × 1080\)/);
-  const single = assertPng1080x1080(path.join(outDir, 'slide-02.png'));
+  await waitForToast(page, /Exported slide-02\.png \(1080 × 1350\)/);
+  const single = assertPng1080x1350(path.join(outDir, 'slide-02.png'));
   console.log(`   single export: slide-02.png ${single.width}×${single.height}, ${single.bytes} bytes`);
 
-  // Static slide → silent 5-second 1080×1080 H.264/AAC MP4.
+  // Static slide → silent 5-second 1080×1350 H.264/AAC MP4.
   await clearToasts(page);
   await selectSlide(page, 0);
   await page.getByRole('button', { name: 'Export MP4' }).click();
-  await waitForToast(page, /Exported slide-01\.mp4 \(1080 × 1080, 5s MP4\)/, 60_000);
+  await waitForToast(page, /Exported slide-01\.mp4 \(1080 × 1350, 5s MP4\)/, 60_000);
   const staticMp4 = inspectMp4(path.join(outDir, 'slide-01.mp4'));
   assert.equal(staticMp4.video.width, 1080, 'static MP4 width');
-  assert.equal(staticMp4.video.height, 1080, 'static MP4 height');
+  assert.equal(staticMp4.video.height, 1350, 'static MP4 height');
   assert.ok(Math.abs(staticMp4.durationSeconds - 5) <= 0.5, `static MP4 duration ${staticMp4.durationSeconds}s`);
   assert.ok(staticMp4.hasMfra, 'static MP4 is finalized with an mfra index');
   const staticPlayback = await probeMp4Playback(page, path.join(outDir, 'slide-01.mp4'));
   assert.equal(staticPlayback.width, 1080);
-  assert.equal(staticPlayback.height, 1080);
+  assert.equal(staticPlayback.height, 1350);
   assert.ok(Math.abs(staticPlayback.duration - 5) <= 0.6, 'static MP4 plays as ~5s');
   assert.ok(staticPlayback.frameA.bright > 1000, 'static MP4 contains the rendered slide text');
   assert.ok(staticPlayback.audio.rms < 0.01, `static MP4 audio stays silent (rms ${staticPlayback.audio.rms})`);
@@ -830,7 +830,7 @@ try {
   await waitForToast(page, /Exported 8 PNGs \(slide-01\.png → slide-08\.png\)/, 180_000);
   console.log(`   carousel export: 8 PNGs in ${((Date.now() - carouselStarted) / 1000).toFixed(1)}s`);
   for (let index = 0; index < 8; index += 1) {
-    assertPng1080x1080(path.join(carouselDir, `slide-${String(index + 1).padStart(2, '0')}.png`));
+    assertPng1080x1350(path.join(carouselDir, `slide-${String(index + 1).padStart(2, '0')}.png`));
   }
   assert.equal(fs.existsSync(path.join(carouselDir, 'slide-09.png')), false);
   for (const name of fs.readdirSync(carouselDir)) {
@@ -916,7 +916,214 @@ try {
   await waitForPreviewText(page, 'Blue Hours');
   await page.screenshot({ path: path.join(screenshotsDir, '05-restored-workspace.png') });
 
-  console.log('12. Starting a blank project and restoring the demo from New project…');
+  console.log('12. Selecting, dragging, snapping and restyling text layers, then resetting…');
+  const previewBox = async () => {
+    const box = await previewCanvas(page).boundingBox();
+    assert.ok(box, 'preview canvas is visible for text editing');
+    return box;
+  };
+  const canvasPoint = (box, x, y) => ({
+    x: box.x + (x / 1080) * box.width,
+    y: box.y + (y / 1350) * box.height,
+  });
+  const clickTextLayer = async (layerId) => {
+    const layer = previewCanvas(page).locator(`[data-text-layer="${layerId}"]`);
+    const box = await layer.boundingBox();
+    assert.ok(box, `${layerId} layer is visible`);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  };
+
+  await clickTextLayer('title');
+  const titlePanel = inspectorLocator(page).locator('[data-selected-text-panel="title"]');
+  await titlePanel.waitFor({ state: 'visible' });
+  assert.equal(
+    await previewCanvas(page).locator('[data-text-layer="title"]').getAttribute('data-selected'),
+    'true',
+  );
+  assert.equal(await previewCanvas(page).locator('[data-text-selection-outline]').count(), 1);
+  assert.equal(await previewCanvas(page).locator('[data-text-handle]').count(), 4);
+  assert.ok(await page.getByText('Text selected', { exact: true }).isVisible());
+  assert.equal(await titlePanel.getByRole('spinbutton', { name: 'X position' }).inputValue(), '90');
+  assert.equal(await titlePanel.getByRole('spinbutton', { name: 'Y position' }).inputValue(), '1020');
+  assert.equal(await titlePanel.getByRole('spinbutton', { name: 'Font size' }).inputValue(), '54');
+  assert.equal(await titlePanel.getByRole('spinbutton', { name: 'Line height' }).inputValue(), '1.12');
+  assert.equal(
+    await titlePanel.getByRole('button', { name: 'Align center' }).getAttribute('aria-pressed'),
+    'true',
+  );
+  assert.equal(await titlePanel.getByLabel('Selected text content').inputValue(), 'Blue Hours');
+
+  // Drag near the canvas centre / artist box: snaps horizontally back to x=90 and
+  // shows a snap guide while the pointer is down, then clears guides on release.
+  const beforeDragBox = await previewBox();
+  const start = canvasPoint(beforeDragBox, 300, 1050);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x - (8 / 1080) * beforeDragBox.width, start.y + (40 / 1350) * beforeDragBox.height, {
+    steps: 8,
+  });
+  await page.waitForTimeout(150);
+  const duringDrag = await page.evaluate(() => {
+    const layer = document.querySelector('[data-preview-frame] [data-text-layer="title"]');
+    const guideX = document.querySelector('[data-preview-frame] [data-snap-guide="x"]');
+    return {
+      left: layer?.style.left ?? '',
+      top: layer?.style.top ?? '',
+      guideX: Boolean(guideX),
+      guides: document.querySelectorAll('[data-preview-frame] [data-snap-guide]').length,
+    };
+  });
+  assert.equal(duringDrag.guideX, true, 'vertical snap guide appears while dragging near alignment targets');
+  assert.equal(duringDrag.guides >= 1, true);
+  assert.equal(duringDrag.left, '90px', 'horizontal drag snapped the title back to its snapped x');
+  assert.notEqual(duringDrag.top, '1020px', 'vertical drag moved the title layer');
+  await page.mouse.up();
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-preview-frame] [data-snap-guide]').length === 0,
+    null,
+    { timeout: 5000 },
+  );
+  await page.waitForFunction(
+    () => {
+      const input = document.querySelector(
+        '[data-selected-text-panel="title"] input[aria-label="Y position"]',
+      );
+      return Boolean(input && input.value !== '1020');
+    },
+    null,
+    { timeout: 5000 },
+  );
+  assert.equal(await titlePanel.getByRole('spinbutton', { name: 'X position' }).inputValue(), '90');
+
+  await titlePanel.getByRole('spinbutton', { name: 'Font size' }).fill('72');
+  await titlePanel.getByRole('spinbutton', { name: 'Font size' }).press('Enter');
+  await page.waitForFunction(() => {
+    const preview = document.querySelector('[data-preview-frame] [data-text-layer="title"] > div');
+    const exported = document.querySelector('[data-export-slide="1"] [data-text-layer="title"] > div');
+    return preview?.style.fontSize === '72px' && exported?.style.fontSize === '72px';
+  });
+  await titlePanel.getByRole('spinbutton', { name: 'Line height' }).fill('1.3');
+  await titlePanel.getByRole('spinbutton', { name: 'Line height' }).press('Enter');
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-preview-frame] [data-text-layer="title"] > div')?.style
+        .lineHeight === '1.3',
+    null,
+    { timeout: 5000 },
+  );
+  await titlePanel.getByRole('button', { name: 'Align right' }).click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-preview-frame] [data-text-layer="title"]')?.style
+        .textAlign === 'right',
+    null,
+    { timeout: 5000 },
+  );
+  await titlePanel.getByLabel('Selected text content').fill('CLOVER HIGHWAY');
+  await page.waitForFunction(() => {
+    const preview = document.querySelector('[data-preview-frame] [data-text-layer="title"]');
+    return Boolean(preview && (preview.textContent || '').includes('CLOVER HIGHWAY'));
+  });
+  assert.equal(
+    await inspectorLocator(page).getByPlaceholder('American Football', { exact: true }).inputValue(),
+    'CLOVER HIGHWAY',
+  );
+  assert.equal(await titlePanel.getByText('Custom', { exact: true }).count(), 1);
+
+  const parity = await page.evaluate(() => {
+    const read = (root) => {
+      const layer = root?.querySelector('[data-text-layer="title"]');
+      const inner = layer?.firstElementChild;
+      return layer && inner
+        ? {
+            left: layer.style.left,
+            top: layer.style.top,
+            width: layer.style.width,
+            textAlign: layer.style.textAlign,
+            fontSize: inner.style.fontSize,
+            lineHeight: inner.style.lineHeight,
+            text: inner.textContent,
+          }
+        : null;
+    };
+    return {
+      preview: read(document.querySelector('[data-preview-frame]')),
+      exported: read(document.querySelector('[data-export-slide="1"]')),
+    };
+  });
+  assert.deepEqual(parity.exported, parity.preview, 'export stage renders identical text overrides');
+  assert.equal(parity.preview.fontSize, '72px');
+  assert.equal(parity.preview.lineHeight, '1.3');
+  assert.equal(parity.preview.textAlign, 'right');
+  assert.equal(parity.preview.text, 'CLOVER HIGHWAY');
+
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'Copy project JSON' }).click();
+  await waitForToast(page, /Project JSON copied to the clipboard\./);
+  const overrideProject = JSON.parse(await app.evaluate(({ clipboard }) => clipboard.readText()));
+  const editedShowcase = overrideProject.slides.find((slide) => slide.id === 'showcase-american-football');
+  assert.equal(editedShowcase.title, 'CLOVER HIGHWAY');
+  assert.ok(editedShowcase.textOverrides?.title, 'slide JSON stores the selected layer override');
+  assert.equal(editedShowcase.textOverrides.title.fontSize, 72);
+  assert.equal(editedShowcase.textOverrides.title.align, 'right');
+  assert.equal(editedShowcase.textOverrides.title.lineHeight, 1.3);
+  assert.ok(editedShowcase.textOverrides.title.y > 1020, 'stored y override moved down');
+  assert.equal('x' in editedShowcase.textOverrides.title, false, 'snapped x stays at the template default');
+
+  await clearToasts(page);
+  await titlePanel.getByRole('button', { name: 'Reset Position & Size' }).click();
+  await page.waitForFunction(() => {
+    const layer = document.querySelector('[data-preview-frame] [data-text-layer="title"]');
+    const inner = layer?.firstElementChild;
+    return (
+      layer?.style.left === '90px' &&
+      layer?.style.top === '1020px' &&
+      layer?.style.textAlign === 'center' &&
+      inner?.style.fontSize === '54px' &&
+      inner?.style.lineHeight === '1.12'
+    );
+  });
+  assert.equal(await titlePanel.getByRole('spinbutton', { name: 'X position' }).inputValue(), '90');
+  assert.equal(await titlePanel.getByRole('spinbutton', { name: 'Y position' }).inputValue(), '1020');
+  assert.equal(await titlePanel.getByRole('spinbutton', { name: 'Font size' }).inputValue(), '54');
+  assert.equal(await titlePanel.getByRole('spinbutton', { name: 'Line height' }).inputValue(), '1.12');
+  assert.equal(
+    await titlePanel.getByRole('button', { name: 'Align center' }).getAttribute('aria-pressed'),
+    'true',
+  );
+  assert.equal(await titlePanel.getByLabel('Selected text content').inputValue(), 'CLOVER HIGHWAY');
+  assert.equal(await titlePanel.getByText('Custom', { exact: true }).count(), 0);
+
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('[data-selected-text-panel]'));
+  assert.equal(
+    await previewCanvas(page).locator('[data-text-layer="title"]').getAttribute('data-selected'),
+    null,
+  );
+  assert.equal(await previewCanvas(page).locator('[data-text-selection-outline]').count(), 0);
+  assert.equal(await previewCanvas(page).getAttribute('data-slide-canvas'), 'showcase');
+
+  // Clicking a text layer selects it; clicking the canvas background deselects.
+  await clickTextLayer('title');
+  await inspectorLocator(page).locator('[data-selected-text-panel="title"]').waitFor({ state: 'visible' });
+  const backgroundBox = await previewBox();
+  const background = canvasPoint(backgroundBox, 20, 1200);
+  await page.mouse.click(background.x, background.y);
+  await page.waitForFunction(() => !document.querySelector('[data-selected-text-panel]'));
+  assert.equal(
+    await previewCanvas(page).locator('[data-text-layer="title"]').getAttribute('data-selected'),
+    null,
+  );
+
+  // Chrome text layers are selectable too and expose their editable copy.
+  await clickTextLayer('chrome.year');
+  const yearPanel = inspectorLocator(page).locator('[data-selected-text-panel="chrome.year"]');
+  await yearPanel.waitFor({ state: 'visible' });
+  assert.equal(await yearPanel.getByLabel('Selected text content').inputValue(), '2027');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('[data-selected-text-panel]'));
+
+  console.log('13. Starting a blank project and restoring the demo from New project…');
   await clearToasts(page);
   await page.getByRole('button', { name: 'New project' }).click();
   const newDialog = page.getByRole('dialog', { name: 'Start a new project' });
@@ -944,7 +1151,7 @@ try {
   assert.equal(await restoredSidebar.getByLabel('Year', { exact: true }).inputValue(), '2026');
   assert.equal(await restoredSidebar.getByLabel('Brand name').inputValue(), 'THE ALBUMS COLLECTOR');
 
-  console.log('13. Renaming the project, hiding the year and using a video backdrop…');
+  console.log('14. Renaming the project, hiding the year and using a video backdrop…');
   await clearToasts(page);
   await page.getByLabel('Project name').fill('asd');
   await restoredSidebar.getByLabel('Year', { exact: true }).fill('');
@@ -1007,9 +1214,9 @@ try {
   // bytes to prove html-to-image embeds the chosen family, not only Anton.
   await clearToasts(page);
   await page.getByRole('button', { name: 'Export slide' }).click();
-  await waitForToast(page, /Exported slide-01\.png \(1080 × 1080\)/, 30_000);
+  await waitForToast(page, /Exported slide-01\.png \(1080 × 1350\)/, 30_000);
   const playfairPng = fs.readFileSync(path.join(outDir, 'slide-01.png'));
-  assertPng1080x1080(path.join(outDir, 'slide-01.png'));
+  assertPng1080x1350(path.join(outDir, 'slide-01.png'));
 
   await clearToasts(page);
   await headlinePicker.getByRole('radio', { name: 'Headline font Bebas Neue' }).click();
@@ -1021,9 +1228,9 @@ try {
     return Boolean(leaf && getComputedStyle(leaf).fontFamily.includes('Bebas Neue'));
   });
   await page.getByRole('button', { name: 'Export slide' }).click();
-  await waitForToast(page, /Exported slide-01\.png \(1080 × 1080\)/, 30_000);
+  await waitForToast(page, /Exported slide-01\.png \(1080 × 1350\)/, 30_000);
   const bebasPng = fs.readFileSync(path.join(outDir, 'slide-01.png'));
-  assertPng1080x1080(path.join(outDir, 'slide-01.png'));
+  assertPng1080x1350(path.join(outDir, 'slide-01.png'));
   assert.equal(playfairPng.equals(bebasPng), false, 'PNG export changes with selected headline font');
 
   // Blank year, project name and chosen fonts should survive an autosave reload.
@@ -1139,8 +1346,8 @@ try {
 
   await clearToasts(page);
   await page.getByRole('button', { name: 'Export slide' }).click();
-  await waitForToast(page, /Exported slide-01\.png \(1080 × 1080\)/);
-  const videoExport = assertPng1080x1080(path.join(outDir, 'slide-01.png'));
+  await waitForToast(page, /Exported slide-01\.png \(1080 × 1350\)/);
+  const videoExport = assertPng1080x1350(path.join(outDir, 'slide-01.png'));
   console.log(`   video export: slide-01.png ${videoExport.width}×${videoExport.height}, ${videoExport.bytes} bytes`);
   const videoPixels = await page.evaluate(async (dataUrl) => {
     const image = new Image();
@@ -1191,15 +1398,15 @@ try {
   );
   const mp4Started = Date.now();
   await page.getByRole('button', { name: 'Export MP4' }).click();
-  await waitForToast(page, /Exported slide-01\.mp4 \(1080 × 1080, 5s MP4\)/, 60_000);
+  await waitForToast(page, /Exported slide-01\.mp4 \(1080 × 1350, 5s MP4\)/, 60_000);
   const videoMp4 = inspectMp4(path.join(outDir, 'slide-01.mp4'));
   assert.equal(videoMp4.video.width, 1080, 'video MP4 width');
-  assert.equal(videoMp4.video.height, 1080, 'video MP4 height');
+  assert.equal(videoMp4.video.height, 1350, 'video MP4 height');
   assert.ok(Math.abs(videoMp4.durationSeconds - 5) <= 0.5, `video MP4 duration ${videoMp4.durationSeconds}s`);
   assert.ok(videoMp4.hasMfra, 'video MP4 is finalized with an mfra index');
   const videoPlayback = await probeMp4Playback(page, path.join(outDir, 'slide-01.mp4'));
   assert.equal(videoPlayback.width, 1080);
-  assert.equal(videoPlayback.height, 1080);
+  assert.equal(videoPlayback.height, 1350);
   assert.ok(Math.abs(videoPlayback.duration - 5) <= 0.6, 'video MP4 plays as ~5s');
   assert.ok(videoPlayback.frameA.colored > 5000, 'MP4 contains the video backdrop pixels');
   assert.ok(videoPlayback.frameB.colored > 5000, 'MP4 contains later video backdrop frames');

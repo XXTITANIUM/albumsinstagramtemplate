@@ -142,6 +142,214 @@ export function RangeField({ label, value, min, max, step = 0.01, display, onCha
   );
 }
 
+interface NumberControlProps {
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  decimals?: number;
+  onChange: (value: number) => void;
+}
+
+function roundToDecimals(value: number, decimals: number): number {
+  const factor = 10 ** decimals;
+  return Math.round(value * factor) / factor;
+}
+
+function formatNumber(value: number, decimals: number): string {
+  return String(roundToDecimals(value, decimals));
+}
+
+/**
+ * Draft-backed numeric input state shared by the text-layer controls: slider
+ * moves and external drags update the draft, while typing stays natural and
+ * only commits/clamps on blur or Enter.
+ */
+function useNumericDraft({
+  value,
+  min,
+  max,
+  step = 1,
+  decimals = 0,
+  onChange,
+}: NumberControlProps) {
+  const [draft, setDraft] = useState(() => formatNumber(value, decimals));
+
+  useEffect(() => {
+    setDraft(formatNumber(value, decimals));
+  }, [value, decimals]);
+
+  const commitRange = (next: number) => {
+    if (!Number.isFinite(next)) return;
+    const clamped = roundToDecimals(clamp(next, min, max), decimals);
+    if (clamped !== value) onChange(clamped);
+  };
+
+  const handleDraftChange = (raw: string) => {
+    setDraft(raw);
+    if (raw.trim() === '') return;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return;
+    if (parsed >= min && parsed <= max) {
+      const next = roundToDecimals(parsed, decimals);
+      if (next !== value) onChange(next);
+    }
+  };
+
+  const handleBlur = () => {
+    const parsed = Number(draft);
+    const next =
+      draft.trim() === '' || !Number.isFinite(parsed)
+        ? value
+        : roundToDecimals(clamp(parsed, min, max), decimals);
+    setDraft(formatNumber(next, decimals));
+    if (next !== value) onChange(next);
+  };
+
+  return {
+    draft,
+    setDraft,
+    step,
+    commitRange,
+    handleDraftChange,
+    handleBlur,
+  };
+}
+
+interface NumberRangeFieldProps extends NumberControlProps {
+  label: string;
+  unit?: string;
+  ariaLabel?: string;
+  hint?: string;
+}
+
+/** Labelled slider paired with an editable numeric input (font size, line height). */
+export function NumberRangeField({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  decimals = 0,
+  unit,
+  ariaLabel,
+  hint,
+  onChange,
+}: NumberRangeFieldProps) {
+  const { draft, commitRange, handleDraftChange, handleBlur } = useNumericDraft({
+    value,
+    min,
+    max,
+    step,
+    decimals,
+    onChange,
+  });
+
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <span className="field-label">
+          {label}
+          {hint ? (
+            <span className="ml-2 font-medium normal-case tracking-normal text-slate-500">{hint}</span>
+          ) : null}
+        </span>
+      </div>
+      <div className="flex items-center gap-3">
+        <input
+          type="range"
+          className="studio-range min-w-0 flex-1"
+          aria-label={ariaLabel ?? `${label} slider`}
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          onChange={(event) => commitRange(Number(event.target.value))}
+          style={{ '--range-fill': rangeFill(value, min, max) } as CSSProperties}
+        />
+        <div className="relative w-[88px] shrink-0">
+          <input
+            type="number"
+            className="field-input score-input !min-h-[34px] w-full !py-1 text-center font-bold tabular-nums"
+            aria-label={ariaLabel ?? label}
+            min={min}
+            max={max}
+            step={step}
+            value={draft}
+            style={{ paddingLeft: 8, paddingRight: unit ? 26 : 8 }}
+            onChange={(event) => handleDraftChange(event.target.value)}
+            onBlur={handleBlur}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur();
+            }}
+          />
+          {unit ? (
+            <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-slate-500">
+              {unit}
+            </span>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface NumberFieldProps extends NumberControlProps {
+  label: string;
+  unit?: string;
+  ariaLabel?: string;
+}
+
+/** Compact labelled numeric input (X / Y position) with draft + clamp on blur. */
+export function NumberField({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  decimals = 0,
+  unit,
+  ariaLabel,
+  onChange,
+}: NumberFieldProps) {
+  const { draft, handleDraftChange, handleBlur } = useNumericDraft({
+    value,
+    min,
+    max,
+    step,
+    decimals,
+    onChange,
+  });
+
+  return (
+    <label className="block min-w-0">
+      <span className="field-label">{label}</span>
+      <div className="relative mt-1.5">
+        <input
+          type="number"
+          className="field-input score-input !min-h-[34px] w-full !py-1 text-center font-bold tabular-nums"
+          aria-label={ariaLabel ?? label}
+          min={min}
+          max={max}
+          step={step}
+          value={draft}
+          style={{ paddingLeft: 8, paddingRight: unit ? 26 : 8 }}
+          onChange={(event) => handleDraftChange(event.target.value)}
+          onBlur={handleBlur}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+          }}
+        />
+        {unit ? (
+          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-slate-500">
+            {unit}
+          </span>
+        ) : null}
+      </div>
+    </label>
+  );
+}
+
 interface ScoreFieldProps {
   value: number;
   onChange: (value: number) => void;

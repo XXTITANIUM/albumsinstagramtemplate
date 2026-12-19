@@ -7,7 +7,30 @@ export const SLIDE_TYPES = ['cover', 'showcase', 'editorial', 'featured', 'top5'
 export type SlideType = (typeof SLIDE_TYPES)[number];
 
 export const CANVAS_WIDTH = 1080;
-export const CANVAS_HEIGHT = 1080;
+/** Vertical 4:5 editorial format for Instagram carousels. */
+export const CANVAS_HEIGHT = 1350;
+
+/** Horizontal alignment of a text layer inside its box. */
+export type TextLayerAlign = 'left' | 'center' | 'right';
+
+/**
+ * Per-element override stored in slide JSON under `textOverrides[layerId]`.
+ * Missing fields fall back to the template's default geometry/text.
+ */
+export interface TextLayerOverride {
+  /** Replacement copy for text layers (omit to keep the template text). */
+  text?: string;
+  /** Left edge of the layer box in 1080x1350 canvas pixels. */
+  x?: number;
+  /** Top edge of the layer box in 1080x1350 canvas pixels. */
+  y?: number;
+  /** Font size in canvas pixels. */
+  fontSize?: number;
+  /** Text alignment inside the layer box. */
+  align?: TextLayerAlign;
+  /** Line height multiplier. */
+  lineHeight?: number;
+}
 
 export interface ProjectSettings {
   /** Optional — leave blank to hide the year line in slide chrome. */
@@ -30,6 +53,12 @@ export interface SlideBase {
   videoSound?: boolean;
   /** Video playback volume from 0 to 1 (only audible when videoSound is enabled). */
   videoVolume?: number;
+  /**
+   * Editable text layer overrides keyed by stable layer id (e.g. `headline`,
+   * `title`, `row.0.artist`, `chrome.kicker`). Stored per slide so previews,
+   * PNG exports and MP4 exports all render identical text placement.
+   */
+  textOverrides?: Record<string, TextLayerOverride>;
 }
 
 /** 1. Cover / title slide with an oversized stacked headline. */

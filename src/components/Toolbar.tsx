@@ -150,7 +150,7 @@ export function Toolbar({
           className="btn btn-outline btn-sm"
           onClick={onExportCarousel}
           disabled={busy || slideCount === 0}
-          title="Export every slide as 1080×1080 PNGs"
+          title="Export every slide as 1080×1350 PNGs"
         >
           {carouselBusy ? <Loader2 size={14} className="animate-spin" /> : <Images size={14} />}
           <span>
@@ -165,7 +165,7 @@ export function Toolbar({
           onClick={onExportMp4}
           disabled={busy || slideCount === 0}
           aria-label="Export MP4"
-          title="Export the current slide as a 5-second 1080×1080 MP4 video"
+          title="Export the current slide as a 5-second 1080×1350 MP4 video"
         >
           {mp4Busy ? <Loader2 size={14} className="animate-spin" /> : <Film size={14} />}
           <span className={LABEL_VISIBLE}>{mp4Busy ? 'Rendering video' : 'MP4'}</span>
@@ -175,7 +175,7 @@ export function Toolbar({
           className="btn btn-accent btn-sm"
           onClick={onExportSlide}
           disabled={busy || slideCount === 0}
-          title="Export the current slide as a 1080×1080 PNG"
+          title="Export the current slide as a 1080×1350 PNG"
         >
           {singleBusy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
           <span>{singleBusy ? 'Rendering…' : 'Export slide'}</span>

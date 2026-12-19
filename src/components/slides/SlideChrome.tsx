@@ -1,40 +1,29 @@
 import type { CSSProperties } from 'react';
+import { CHROME_LAYOUT, findTextLayer, type ResolvedTextLayer } from '../../lib/textLayers';
 import {
   bodyFontStack,
   headlineFontStack,
   headlineFontWeight,
 } from '../../lib/typography';
-import { splitBrandLines } from '../../lib/utils';
 import type { ProjectSettings } from '../../types/project';
+import { TextLayer } from './TextLayer';
+
+export { chromeKicker } from '../../lib/utils';
 
 interface SlideChromeProps {
   settings: ProjectSettings;
-  /** Project name shown as the top-right kicker (defaults to YEAR IN REVIEW). */
-  projectName?: string;
   index: number;
   total: number;
+  layers: ResolvedTextLayer[];
   interactive?: boolean;
   /** Hide arrows and pagination dots (PNG exports should not contain navigation chrome). */
   showNavigation?: boolean;
   onNavigate?: (index: number) => void;
 }
 
-/**
- * Derive the stacked top-right kicker from the project name. A trailing year
- * (e.g. "Year in Review 2026") is stripped because the Year setting renders on
- * its own line underneath; an empty project name keeps the default kicker.
- */
-export function chromeKicker(projectName: string | undefined): string {
-  const cleaned = (projectName ?? '')
-    .replace(/\s+/g, ' ')
-    .replace(/\s*(?:[·•|\-–—:]\s*)?(?:19|20)\d{2}\s*$/u, '')
-    .trim();
-  return (cleaned || 'Year in Review').toUpperCase();
-}
-
 function VinylMark({ color }: { color: string }) {
   return (
-    <svg width="50" height="50" viewBox="0 0 50 50" fill="none" aria-hidden="true">
+    <svg width="52" height="52" viewBox="0 0 50 50" fill="none" aria-hidden="true">
       <circle cx="25" cy="25" r="21" stroke={color} strokeWidth="5.5" />
       <circle cx="25" cy="25" r="11.5" fill={color} />
       <circle cx="25" cy="25" r="4.8" fill="#0A0B10" />
@@ -56,7 +45,7 @@ function ArrowButton({ direction, onClick, interactive }: ArrowButtonProps) {
     top: '50%',
     [direction === 'left' ? 'left' : 'right']: 22,
     transform: 'translateY(-50%)',
-    zIndex: 40,
+    zIndex: 60,
     width: 78,
     height: 78,
     padding: 0,
@@ -108,15 +97,15 @@ function ArrowButton({ direction, onClick, interactive }: ArrowButtonProps) {
 }
 
 /**
- * Standard editorial chrome rendered on every carousel slide:
- * stacked brand wordmark (top-left), YEAR IN REVIEW / 2026 (top-right),
- * side navigation arrows and bottom pagination dots.
+ * Standard editorial chrome rendered on every carousel slide: stacked brand
+ * wordmark (top-left), project kicker / year (top-right), side navigation
+ * arrows and bottom pagination dots. Text pieces are editable text layers.
  */
 export function SlideChrome({
   settings,
-  projectName,
   index,
   total,
+  layers,
   interactive = false,
   showNavigation = true,
   onNavigate,
@@ -127,10 +116,10 @@ export function SlideChrome({
   const headlineWeight = headlineFontWeight(settings.headlineFont);
   const safeTotal = Math.max(1, total);
   const safeIndex = Math.min(Math.max(0, index), safeTotal - 1);
-  const brandLines = splitBrandLines(settings.brandName);
-  const year = settings.year.trim();
-  const kicker = chromeKicker(projectName);
-  const kickerFontSize = kicker.length > 30 ? 17 : kicker.length > 22 ? 20 : 24;
+
+  const brandLayer = findTextLayer(layers, 'chrome.brand');
+  const kickerLayer = findTextLayer(layers, 'chrome.kicker');
+  const yearLayer = findTextLayer(layers, 'chrome.year');
 
   const goTo = (target: number) => {
     if (!interactive || !onNavigate) return;
@@ -143,84 +132,74 @@ export function SlideChrome({
 
   return (
     <>
-      {/* Top-left stacked brand wordmark */}
+      {/* Top-left vinyl mark + stacked brand wordmark layer */}
       <div
+        aria-hidden="true"
         style={{
           position: 'absolute',
-          top: 52,
-          left: 60,
-          zIndex: 40,
+          left: CHROME_LAYOUT.brandMarkLeft,
+          top: CHROME_LAYOUT.brandMarkTop,
+          width: CHROME_LAYOUT.brandMarkSize,
+          height: CHROME_LAYOUT.brandMarkSize,
+          zIndex: 45,
           display: 'flex',
           alignItems: 'center',
-          gap: 18,
-          textShadow: '0 2px 16px rgba(0, 0, 0, 0.45)',
+          justifyContent: 'center',
+          pointerEvents: 'none',
+          filter: 'drop-shadow(0 2px 16px rgba(0, 0, 0, 0.45))',
         }}
       >
         <VinylMark color={accent} />
-        <div
+      </div>
+
+      {brandLayer ? (
+        <TextLayer
+          layer={brandLayer}
+          width={CHROME_LAYOUT.brandWidth}
+          wrapperStyle={{ zIndex: 46 }}
           style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 2,
             fontFamily: bodyFont,
             fontWeight: 800,
-            fontSize: 22,
-            lineHeight: 1.12,
             letterSpacing: '0.055em',
             textTransform: 'uppercase',
             color: accent,
+            textShadow: '0 2px 16px rgba(0, 0, 0, 0.45)',
+            overflowWrap: 'break-word',
           }}
-        >
-          {brandLines.map((line, lineIndex) => (
-            <span key={`${line}-${lineIndex}`}>{line}</span>
-          ))}
-        </div>
-      </div>
+        />
+      ) : null}
 
-      {/* Top-right project kicker + optional year */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 50,
-          right: 62,
-          maxWidth: 520,
-          zIndex: 40,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'flex-end',
-          textAlign: 'right',
-          color: '#FFFFFF',
-          textShadow: '0 2px 16px rgba(0, 0, 0, 0.45)',
-        }}
-      >
-        <span
+      {kickerLayer ? (
+        <TextLayer
+          layer={kickerLayer}
+          width={CHROME_LAYOUT.kickerWidth}
+          wrapperStyle={{ zIndex: 46 }}
           style={{
             fontFamily: headlineFont,
             fontWeight: headlineWeight,
-            fontSize: kickerFontSize,
-            lineHeight: 1.05,
             letterSpacing: '0.05em',
             textTransform: 'uppercase',
+            color: '#FFFFFF',
+            textShadow: '0 2px 16px rgba(0, 0, 0, 0.45)',
             overflowWrap: 'break-word',
           }}
-        >
-          {kicker}
-        </span>
-        {year ? (
-          <span
-            style={{
-              fontFamily: headlineFont,
-              fontWeight: headlineWeight,
-              fontSize: 49,
-              lineHeight: 1,
-              letterSpacing: '0.025em',
-              marginTop: 3,
-            }}
-          >
-            {year}
-          </span>
-        ) : null}
-      </div>
+        />
+      ) : null}
+
+      {yearLayer && yearLayer.text.trim() ? (
+        <TextLayer
+          layer={yearLayer}
+          width={CHROME_LAYOUT.kickerWidth}
+          wrapperStyle={{ zIndex: 46 }}
+          style={{
+            fontFamily: headlineFont,
+            fontWeight: headlineWeight,
+            letterSpacing: '0.025em',
+            color: '#FFFFFF',
+            textShadow: '0 2px 16px rgba(0, 0, 0, 0.45)',
+          }}
+        />
+      ) : null}
 
       {/* Side navigation arrows */}
       {showNavigation ? (
@@ -237,8 +216,8 @@ export function SlideChrome({
             position: 'absolute',
             left: 96,
             right: 96,
-            bottom: 34,
-            zIndex: 40,
+            bottom: 36,
+            zIndex: 60,
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',

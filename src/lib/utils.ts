@@ -44,6 +44,19 @@ export function padIndex(value: number): string {
   return String(value).padStart(2, '0');
 }
 
+/**
+ * Derive the stacked top-right kicker from the project name. A trailing year
+ * (e.g. "Year in Review 2026") is stripped because the Year setting renders on
+ * its own line underneath; an empty project name keeps the default kicker.
+ */
+export function chromeKicker(projectName: string | undefined): string {
+  const cleaned = (projectName ?? '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*(?:[·•|\-–—:]\s*)?(?:19|20)\d{2}\s*$/u, '')
+    .trim();
+  return (cleaned || 'Year in Review').toUpperCase();
+}
+
 export function slugify(value: string, fallback = 'albums-collector'): string {
   const slug = String(value || '')
     .normalize('NFKD')

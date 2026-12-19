@@ -202,6 +202,69 @@ describe('normalizeProject', () => {
   });
 });
 
+describe('per-slide textOverrides normalization', () => {
+  it('keeps known layer overrides with clamped values and drops noise', () => {
+    const project = normalizeProject({
+      slides: [
+        {
+          type: 'cover',
+          textOverrides: {
+            headline: {
+              text: '  Hello\nWorld  ',
+              x: -9999,
+              y: 9999,
+              fontSize: 5,
+              align: 'CENTER',
+              lineHeight: 0.1,
+              extra: 1,
+            },
+            'chrome.year': { align: 'right', text: '' },
+            'row.0.artist': { x: 140.26, fontSize: 42.04, lineHeight: 1.234 },
+            'row.99.title': { text: 'Ghost row' },
+            'chrome.brand': {},
+            'chrome.kicker': { x: 'bad', y: null, fontSize: null, align: 'justify' },
+            unknown: { x: 10 },
+            'row.x.rank': { x: 10 },
+            metadata: 'nope',
+          },
+        },
+      ],
+    });
+    expect(project.slides[0].textOverrides).toEqual({
+      headline: { text: '  Hello\nWorld  ', x: -1020, y: 1326, fontSize: 8, align: 'center', lineHeight: 0.6 },
+      'chrome.year': { text: '', align: 'right' },
+      'row.0.artist': { x: 140.3, fontSize: 42, lineHeight: 1.23 },
+      'row.99.title': { text: 'Ghost row' },
+    });
+  });
+
+  it('accepts snake_case, caps the text length, caps entries and omits empty maps', () => {
+    const aliased = normalizeProject({
+      slides: [{ type: 'showcase', text_overrides: { title: { x: 100.04, text: 'x'.repeat(700) } } }],
+    });
+    const override = aliased.slides[0].textOverrides?.title;
+    expect(override?.x).toBe(100);
+    expect(override?.text).toHaveLength(600);
+
+    const many = Object.fromEntries(
+      Array.from({ length: 100 }, (_, index) => [`row.${index}.artist`, { x: 100 + index }]),
+    );
+    const capped = normalizeProject({ slides: [{ type: 'top5', textOverrides: many }] });
+    expect(Object.keys(capped.slides[0].textOverrides ?? {})).toHaveLength(80);
+
+    const empty = normalizeProject({
+      slides: [
+        { type: 'cover' },
+        { type: 'cover', textOverrides: { 'chrome.kicker': { align: 'justify' } } },
+        { type: 'cover', textOverrides: [] },
+      ],
+    });
+    for (const slide of empty.slides) {
+      expect('textOverrides' in slide).toBe(false);
+    }
+  });
+});
+
 describe('normalizeTop5Item', () => {
   it('keeps an existing id unless freshId is requested', () => {
     expect(normalizeTop5Item({ id: 'album-1', title: 'A', artist: 'B' }, 0).id).toBe('album-1');

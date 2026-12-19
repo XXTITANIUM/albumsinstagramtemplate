@@ -12,14 +12,25 @@ interface WorkspaceProps {
   project: Project;
   selectedIndex: number;
   onNavigate: (index: number) => void;
+  selectedLayerId: string | null;
+  onSelectLayer: (layerId: string | null) => void;
+  onMoveLayer: (layerId: string, x: number, y: number) => void;
 }
 
 /**
- * Centre workspace: the active 1080×1080 (1:1) slide is scaled to fit the available
- * space while remaining responsive (max-width: 100%), and its arrows / pagination
- * dots are clickable to move through the deck.
+ * Centre workspace: the active 1080×1350 (4:5) slide is scaled to fit the available
+ * space while remaining responsive (max-width: 100%). Arrows / pagination dots are
+ * clickable to move through the deck and text layers can be selected and dragged
+ * directly on the canvas with snapping guides.
  */
-export function Workspace({ project, selectedIndex, onNavigate }: WorkspaceProps) {
+export function Workspace({
+  project,
+  selectedIndex,
+  onNavigate,
+  selectedLayerId,
+  onSelectLayer,
+  onMoveLayer,
+}: WorkspaceProps) {
   const [stageRef, size] = useElementSize<HTMLDivElement>();
   const { slides, settings } = project;
   const safeIndex = Math.min(Math.max(0, selectedIndex), slides.length - 1);
@@ -30,7 +41,7 @@ export function Workspace({ project, selectedIndex, onNavigate }: WorkspaceProps
       ? Math.min(
           1,
           Math.max(0.1, (size.width - 88) / CANVAS_WIDTH),
-          Math.max(0.1, (size.height - 94) / CANVAS_HEIGHT),
+          Math.max(0.1, (size.height - 104) / CANVAS_HEIGHT),
         )
       : 0;
 
@@ -71,6 +82,10 @@ export function Workspace({ project, selectedIndex, onNavigate }: WorkspaceProps
                 total={slides.length}
                 interactive
                 allowVideoSound
+                textEditing
+                selectedLayerId={selectedLayerId}
+                onSelectLayer={onSelectLayer}
+                onMoveLayer={onMoveLayer}
                 onNavigate={onNavigate}
               />
             </div>
@@ -86,7 +101,15 @@ export function Workspace({ project, selectedIndex, onNavigate }: WorkspaceProps
             <span className="text-slate-700">·</span>
             <span className="truncate">{slide ? TEMPLATE_INFO[slide.type].label : ''}</span>
             <span className="hidden text-slate-700 sm:inline">·</span>
-            <span className="hidden whitespace-nowrap sm:inline">1080 × 1080 px</span>
+            <span className="hidden whitespace-nowrap sm:inline">1080 × 1350 px</span>
+            {selectedLayerId ? (
+              <>
+                <span className="hidden text-slate-700 sm:inline">·</span>
+                <span className="hidden whitespace-nowrap text-accent/90 sm:inline">
+                  Text selected
+                </span>
+              </>
+            ) : null}
           </div>
         </div>
       </div>

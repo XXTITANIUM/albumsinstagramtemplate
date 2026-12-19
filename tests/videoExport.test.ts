@@ -18,7 +18,7 @@ describe('MP4 export naming and constants', () => {
     expect(slideMp4FileName(99)).toBe('slide-100.mp4');
   });
 
-  it('exports 5 seconds at 30 fps in 1080p-sized video', () => {
+  it('exports 5 seconds at 30 fps in 1080×1350 video', () => {
     expect(MP4_FPS).toBe(30);
     expect(MP4_DURATION_MS).toBe(5000);
     expect(MP4_VIDEO_BITS_PER_SECOND).toBeGreaterThanOrEqual(4_000_000);
@@ -90,10 +90,10 @@ describe('CSS transform parsing for video layers', () => {
     expect(parseCssMatrix(`matrix3d(${values.join(', ')})`)).toEqual([1.2, 0.1, -0.1, 0.8, 12, 34]);
   });
 
-  it('resolves pixel and percentage transform origins against the canvas', () => {
+  it('resolves pixel and percentage transform origins against the 1080×1350 canvas', () => {
     expect(resolveTransformOrigin('540px 540px')).toEqual([540, 540]);
-    expect(resolveTransformOrigin('50% 50%')).toEqual([540, 540]);
+    expect(resolveTransformOrigin('50% 50%')).toEqual([540, 675]);
     expect(resolveTransformOrigin('25% 10px')).toEqual([270, 10]);
-    expect(resolveTransformOrigin(undefined)).toEqual([540, 540]);
+    expect(resolveTransformOrigin(undefined)).toEqual([540, 675]);
   });
 });

@@ -11,7 +11,7 @@ import {
 } from './export';
 import { padIndex } from './utils';
 
-/** Output frame rate of the 1080×1080 MP4 export. */
+/** Output frame rate of the 1080×1350 MP4 export. */
 export const MP4_FPS = 30;
 /** Real-time length of the exported clip in milliseconds. */
 export const MP4_DURATION_MS = 5000;
@@ -96,7 +96,7 @@ function parseCssLength(value: string | undefined, basis: number, fallback: numb
   return value.trim().endsWith('%') ? (parsed / 100) * basis : parsed;
 }
 
-/** Resolve a computed `transform-origin` against the 1080×1080 slide box. */
+/** Resolve a computed `transform-origin` against the 1080×1350 slide box. */
 export function resolveTransformOrigin(
   origin: string | null | undefined,
 ): [number, number] {
@@ -152,8 +152,7 @@ function createCaptureVideo(src: string): HTMLVideoElement {
   video.setAttribute('aria-hidden', 'true');
   video.tabIndex = -1;
   // Must stay attached and decoded off-screen; `display:none` can pause decoding.
-  video.style.cssText =
-    'position:fixed;left:-16000px;top:0;width:1080px;height:1080px;pointer-events:none;';
+  video.style.cssText = `position:fixed;left:-16000px;top:0;width:${CANVAS_WIDTH}px;height:${CANVAS_HEIGHT}px;pointer-events:none;`;
   document.body.appendChild(video);
   return video;
 }
@@ -236,14 +235,18 @@ function drawVideoCover(context: CanvasRenderingContext2D, video: HTMLVideoEleme
   let sy = 0;
   let sw = vw;
   let sh = vh;
-  if (vw > vh) {
-    sw = vh;
+  const videoAspect = vw / vh;
+  const targetAspect = CANVAS_WIDTH / CANVAS_HEIGHT;
+  if (videoAspect > targetAspect) {
+    // Wider than 4:5 — crop the sides.
+    sw = vh * targetAspect;
     sx = (vw - sw) / 2;
-  } else if (vh > vw) {
-    sh = vw;
+  } else if (videoAspect < targetAspect) {
+    // Taller than 4:5 — crop the top and bottom.
+    sh = vw / targetAspect;
     sy = (vh - sh) / 2;
   }
-  // `object-fit: cover` centred in the 1080×1080 slide box.
+  // `object-fit: cover` centred in the 1080×1350 slide box.
   context.drawImage(video, sx, sy, sw, sh, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
   return true;
 }
@@ -258,7 +261,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 /**
- * Record the mounted 1080×1080 slide as a 5-second H.264/AAC MP4 data URL.
+ * Record the mounted 1080×1350 slide as a 5-second H.264/AAC MP4 data URL.
  *
  * The DOM (fonts, images, gradients, text and chrome) is rasterised once with
  * html-to-image into a transparent overlay; backdrop videos are composited

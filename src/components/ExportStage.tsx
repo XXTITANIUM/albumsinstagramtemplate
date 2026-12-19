@@ -1,13 +1,13 @@
-import { forwardRef, useImperativeHandle, useRef } from 'react';
+﻿import { forwardRef, useImperativeHandle, useRef } from 'react';
 import { renderSlideToPng } from '../lib/export';
 import { renderSlideToMp4 } from '../lib/videoExport';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, type Project } from '../types/project';
 import { SlideCanvas } from './slides/SlideCanvas';
 
 export interface ExportStageHandle {
-  /** Render the slide at `index` to a 1080×1080 PNG data URL. */
+  /** Render the slide at `index` to a 1080×1350 PNG data URL. */
   renderSlide: (index: number) => Promise<string>;
-  /** Record the slide at `index` as a 5-second 1080×1080 MP4 data URL. */
+  /** Record the slide at `index` as a 5-second 1080×1350 MP4 data URL. */
   renderSlideMp4: (index: number) => Promise<string>;
 }
 
@@ -16,7 +16,7 @@ interface ExportStageProps {
 }
 
 /**
- * Always-mounted, pixel-accurate 1:1 render of every slide used by html-to-image.
+ * Always-mounted, pixel-accurate 4:5 render of every slide used by html-to-image.
  * It sits off-screen (not `display:none`) so the DOM is laid out, painted and
  * ready whenever an export is requested, regardless of the workspace zoom level.
  */

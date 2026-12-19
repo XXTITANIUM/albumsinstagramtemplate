@@ -76,6 +76,13 @@ describe('duplicateSlide', () => {
     expect(clone).toEqual({ ...original, id: clone.id });
   });
 
+  it('preserves per-slide textOverrides on created and duplicated slides', () => {
+    const overrides = { headline: { x: 140, text: 'CUSTOM' } };
+    const cover = createCoverSlide({ textOverrides: overrides });
+    expect(cover.textOverrides).toEqual(overrides);
+    expect(duplicateSlide(cover).textOverrides).toEqual(overrides);
+  });
+
   it('gives duplicated Top 5 items fresh ids without touching the original', () => {
     const original = createTop5Slide({ heading: 'BEST OF' });
     const before = JSON.stringify(original);

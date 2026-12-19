@@ -81,7 +81,7 @@ export interface HeadlineFitOptions {
 /**
  * Find the largest headline font size at which every stacked headline line
  * fits the width and the whole block fits the height. Uses the chosen bundled
- * display font so previews and 1080x1080 exports stay identical.
+ * display font so previews and 1080x1350 exports stay identical.
  */
 export function fitHeadlineFontSize(lines: string[], options: HeadlineFitOptions): number {
   const visibleLines = lines.filter((line) => line.trim().length > 0);

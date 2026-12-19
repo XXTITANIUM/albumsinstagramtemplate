@@ -298,7 +298,7 @@ export function Sidebar({
           );
         })}
         <div className="px-2 pb-1 pt-2 text-center text-[10px] leading-relaxed text-slate-600">
-          Slides export in this order · 1080 × 1080 each
+          Slides export in this order · 1080 × 1350 each
         </div>
       </div>
 

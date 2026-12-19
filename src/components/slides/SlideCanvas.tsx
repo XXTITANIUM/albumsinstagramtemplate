@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useFontsReady } from '../../hooks/useFontsReady';
+import { resolveSlideTextLayers } from '../../lib/textLayers';
 import { bodyFontStack } from '../../lib/typography';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, type ProjectSettings, type Slide } from '../../types/project';
 import { CoverSlide } from './CoverSlide';
@@ -7,6 +8,11 @@ import { EditorialSlide } from './EditorialSlide';
 import { FeaturedSlide } from './FeaturedSlide';
 import { ShowcaseSlide } from './ShowcaseSlide';
 import { SlideChrome } from './SlideChrome';
+import {
+  SlideTextEditingContext,
+  type SlideTextEditingValue,
+  type SnapGuides,
+} from './TextLayer';
 import { Top5Slide } from './Top5Slide';
 
 export interface SlideCanvasProps {
@@ -26,12 +32,18 @@ export interface SlideCanvasProps {
    * so thumbnails, template previews and the export stage always stay muted.
    */
   allowVideoSound?: boolean;
+  /** Enable click-to-select + drag editing of text layers (workspace preview only). */
+  textEditing?: boolean;
+  selectedLayerId?: string | null;
+  onSelectLayer?: (layerId: string | null) => void;
+  onMoveLayer?: (layerId: string, x: number, y: number) => void;
   onNavigate?: (index: number) => void;
 }
 
 /**
- * The pixel-accurate 1080×1080 (1:1) slide. The same component renders the workspace
- * preview, sidebar thumbnails, template picker previews and hidden export stage.
+ * The pixel-accurate 1080x1350 (4:5) slide. The same component renders the
+ * workspace preview, sidebar thumbnails, template picker previews and hidden
+ * export stage, so text overrides are identical in every surface.
  */
 export function SlideCanvas({
   slide,
@@ -42,10 +54,20 @@ export function SlideCanvas({
   interactive = false,
   showNavigation = true,
   allowVideoSound = false,
+  textEditing = false,
+  selectedLayerId = null,
+  onSelectLayer,
+  onMoveLayer,
   onNavigate,
 }: SlideCanvasProps) {
   // Re-render once the selected headline/body fonts are ready so fitting re-measures.
   useFontsReady(settings.headlineFont, settings.bodyFont);
+  const [snapGuides, setSnapGuides] = useState<SnapGuides>({});
+  const layers = useMemo(
+    () => resolveSlideTextLayers(slide, settings, projectName),
+    [slide, settings, projectName],
+  );
+  const editingEnabled = Boolean(interactive && textEditing);
   const videoSound = Boolean(allowVideoSound && slide.videoSound);
   const videoVolume = slide.videoVolume ?? 1;
 
@@ -56,6 +78,7 @@ export function SlideCanvas({
         <CoverSlide
           slide={slide}
           settings={settings}
+          layers={layers}
           videoSound={videoSound}
           videoVolume={videoVolume}
         />
@@ -66,6 +89,7 @@ export function SlideCanvas({
         <ShowcaseSlide
           slide={slide}
           settings={settings}
+          layers={layers}
           videoSound={videoSound}
           videoVolume={videoVolume}
         />
@@ -76,6 +100,7 @@ export function SlideCanvas({
         <EditorialSlide
           slide={slide}
           settings={settings}
+          layers={layers}
           videoSound={videoSound}
           videoVolume={videoVolume}
         />
@@ -86,6 +111,7 @@ export function SlideCanvas({
         <FeaturedSlide
           slide={slide}
           settings={settings}
+          layers={layers}
           videoSound={videoSound}
           videoVolume={videoVolume}
         />
@@ -96,6 +122,7 @@ export function SlideCanvas({
         <Top5Slide
           slide={slide}
           settings={settings}
+          layers={layers}
           videoSound={videoSound}
           videoVolume={videoVolume}
         />
@@ -105,28 +132,78 @@ export function SlideCanvas({
       content = null;
   }
 
+  const editingValue: SlideTextEditingValue = {
+    enabled: editingEnabled,
+    selectedLayerId,
+    onSelectLayer,
+    onMoveLayer,
+    setSnapGuides,
+  };
+
   return (
-    <div
-      data-slide-canvas={slide.type}
-      className="relative select-none overflow-hidden text-white"
-      style={{
-        width: CANVAS_WIDTH,
-        height: CANVAS_HEIGHT,
-        maxWidth: '100%',
-        backgroundColor: '#090A10',
-        fontFamily: bodyFontStack(settings.bodyFont),
-      }}
-    >
-      {content}
-      <SlideChrome
-        settings={settings}
-        projectName={projectName}
-        index={index}
-        total={total}
-        interactive={interactive}
-        showNavigation={showNavigation}
-        onNavigate={onNavigate}
-      />
-    </div>
+    <SlideTextEditingContext.Provider value={editingValue}>
+      <div
+        data-slide-canvas={slide.type}
+        data-text-editing={editingEnabled ? 'true' : undefined}
+        className="relative select-none overflow-hidden text-white"
+        style={{
+          width: CANVAS_WIDTH,
+          height: CANVAS_HEIGHT,
+          maxWidth: '100%',
+          backgroundColor: '#090A10',
+          fontFamily: bodyFontStack(settings.bodyFont),
+        }}
+        onPointerDown={() => {
+          if (editingEnabled) onSelectLayer?.(null);
+        }}
+      >
+        {content}
+        <SlideChrome
+          settings={settings}
+          index={index}
+          total={total}
+          layers={layers}
+          interactive={interactive}
+          showNavigation={showNavigation}
+          onNavigate={onNavigate}
+        />
+
+        {/* Snap / alignment guides shown only while dragging a text layer */}
+        {editingEnabled && snapGuides.x !== undefined ? (
+          <div
+            data-snap-guide="x"
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              left: snapGuides.x - 1,
+              top: 0,
+              width: 2,
+              height: CANVAS_HEIGHT,
+              zIndex: 90,
+              pointerEvents: 'none',
+              background: '#38BDF8',
+              boxShadow: '0 0 10px rgba(56,189,248,0.85)',
+            }}
+          />
+        ) : null}
+        {editingEnabled && snapGuides.y !== undefined ? (
+          <div
+            data-snap-guide="y"
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: snapGuides.y - 1,
+              width: CANVAS_WIDTH,
+              height: 2,
+              zIndex: 90,
+              pointerEvents: 'none',
+              background: '#38BDF8',
+              boxShadow: '0 0 10px rgba(56,189,248,0.85)',
+            }}
+          />
+        ) : null}
+      </div>
+    </SlideTextEditingContext.Provider>
   );
 }

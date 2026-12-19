@@ -6,9 +6,17 @@ import {
   type ProjectSettings,
   type Slide,
   type SlideType,
+  type TextLayerOverride,
   type Top5Item,
 } from '../types/project';
 import { createEmptyTop5Items, makeId } from './factories';
+import {
+  clampFontSize,
+  clampLayerX,
+  clampLayerY,
+  clampLineHeight,
+  sanitizeLayerText,
+} from './textLayers';
 import {
   DEFAULT_ACCENT,
   DEFAULT_BRAND,
@@ -106,6 +114,42 @@ function normalizeVideoVolume(value: unknown): number | undefined {
   const number = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(number)) return undefined;
   return Math.round(clamp(number, 0, 1) * 100) / 100;
+}
+
+const TEXT_LAYER_ID_PATTERN =
+  /^(headline|title|artist|date|footer|metadata|shortlist|heading|chrome\.(brand|kicker|year)|row\.\d+\.(rank|artist|title|meta))$/;
+
+function normalizeTextOverrides(value: unknown): Record<string, TextLayerOverride> | undefined {
+  if (!isRecord(value)) return undefined;
+  const overrides: Record<string, TextLayerOverride> = {};
+  let kept = 0;
+  for (const [layerId, raw] of Object.entries(value)) {
+    if (kept >= 80) break;
+    if (!TEXT_LAYER_ID_PATTERN.test(layerId) || !isRecord(raw)) continue;
+    const override: TextLayerOverride = {};
+    if (typeof raw.text === 'string') override.text = sanitizeLayerText(raw.text);
+    if (typeof raw.x === 'number' && Number.isFinite(raw.x)) {
+      override.x = Math.round(clampLayerX(raw.x, 1080) * 10) / 10;
+    }
+    if (typeof raw.y === 'number' && Number.isFinite(raw.y)) {
+      override.y = Math.round(clampLayerY(raw.y) * 10) / 10;
+    }
+    if (typeof raw.fontSize === 'number' && Number.isFinite(raw.fontSize)) {
+      override.fontSize = clampFontSize(raw.fontSize);
+    }
+    if (typeof raw.align === 'string') {
+      const align = raw.align.trim().toLowerCase();
+      if (align === 'left' || align === 'center' || align === 'right') override.align = align;
+    }
+    if (typeof raw.lineHeight === 'number' && Number.isFinite(raw.lineHeight)) {
+      override.lineHeight = clampLineHeight(raw.lineHeight);
+    }
+    if (Object.keys(override).length > 0) {
+      overrides[layerId] = override;
+      kept += 1;
+    }
+  }
+  return kept > 0 ? overrides : undefined;
 }
 
 function normalizeSettings(raw: unknown): ProjectSettings {
@@ -230,10 +274,12 @@ function normalizeSlide(raw: unknown, index: number, usedIds: Set<string>): Slid
   // files (which omit them) byte-for-byte equivalent after normalisation.
   const videoSound = normalizeBoolean(raw.videoSound ?? raw.video_sound);
   const videoVolume = normalizeVideoVolume(raw.videoVolume ?? raw.video_volume);
+  const textOverrides = normalizeTextOverrides(raw.textOverrides ?? raw.text_overrides);
   return {
     ...slide,
     ...(videoSound !== undefined ? { videoSound } : {}),
     ...(videoVolume !== undefined ? { videoVolume } : {}),
+    ...(textOverrides ? { textOverrides } : {}),
   };
 }
 

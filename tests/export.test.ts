@@ -7,9 +7,9 @@ describe('export sizing', () => {
     vi.unstubAllGlobals();
   });
 
-  it('uses a fixed 1080×1080 square canvas', () => {
+  it('uses a fixed 1080×1350 vertical canvas', () => {
     expect(CANVAS_WIDTH).toBe(1080);
-    expect(CANVAS_HEIGHT).toBe(1080);
+    expect(CANVAS_HEIGHT).toBe(1350);
   });
 
   it('supersamples at the display device pixel ratio, capped at 2×', () => {

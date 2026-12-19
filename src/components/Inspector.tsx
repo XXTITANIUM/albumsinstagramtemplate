@@ -1,10 +1,32 @@
-import { ChevronDown, ChevronUp, Disc3, Info, Plus, Trash2 } from 'lucide-react';
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  ChevronDown,
+  ChevronUp,
+  Disc3,
+  Info,
+  Plus,
+  RotateCcw,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { createTop5Item } from '../lib/factories';
 import { isVideoSrc } from '../lib/media';
 import { TEMPLATE_INFO } from '../lib/style';
+import {
+  TEXT_LAYER_LIMITS,
+  clearSlideLayerTextOverride,
+  clearSlideLayerTextOverrides,
+  findTextLayer,
+  type ResolvedTextLayer,
+  type TextLayerPatch,
+} from '../lib/textLayers';
 import { cn, padIndex } from '../lib/utils';
 import {
+  CANVAS_HEIGHT,
+  CANVAS_WIDTH,
   HYPE_LEVELS,
   type CoverSlide,
   type EditorialSlide,
@@ -12,17 +34,33 @@ import {
   type HypeLevel,
   type ShowcaseSlide,
   type Slide,
+  type TextLayerAlign,
   type Top5Item,
   type Top5Slide,
 } from '../types/project';
 import { ImageDropzone } from './ui/ImageDropzone';
-import { Field, RangeField, ScoreField, Select, TextArea, TextInput, Toggle } from './ui/fields';
+import {
+  Field,
+  NumberField,
+  NumberRangeField,
+  RangeField,
+  ScoreField,
+  Select,
+  TextArea,
+  TextInput,
+  Toggle,
+} from './ui/fields';
 
 interface InspectorProps {
   slide: Slide | undefined;
+  layers: ResolvedTextLayer[];
+  selectedLayerId: string | null;
   index: number;
   total: number;
   onChange: (next: Slide) => void;
+  onPatchTextLayer: (layerId: string, patch: TextLayerPatch) => void;
+  onResetTextLayer: (layerId: string) => void;
+  onSelectTextLayer: (layerId: string | null) => void;
   onError: (message: string) => void;
 }
 
@@ -122,13 +160,200 @@ function hintText(text: string) {
   return <p className="text-[11px] leading-relaxed text-slate-500">{text}</p>;
 }
 
+/**
+ * Value shown by a template text field: an explicit canvas text override wins
+ * (so the field never shows stale copy), otherwise the raw template field is
+ * shown verbatim so typing spaces / new lines stays natural.
+ */
+function fieldText(slide: Slide, layers: ResolvedTextLayer[], layerId: string, rawValue: string): string {
+  const overrideText = slide.textOverrides?.[layerId]?.text;
+  if (overrideText === undefined) return rawValue;
+  return findTextLayer(layers, layerId)?.text ?? overrideText;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Selected text inspector                                                    */
+/* -------------------------------------------------------------------------- */
+
+const ALIGN_OPTIONS: Array<{
+  value: TextLayerAlign;
+  label: string;
+  icon: typeof AlignLeft;
+}> = [
+  { value: 'left', label: 'Left', icon: AlignLeft },
+  { value: 'center', label: 'Center', icon: AlignCenter },
+  { value: 'right', label: 'Right', icon: AlignRight },
+];
+
+interface SelectedTextPanelProps {
+  layer: ResolvedTextLayer;
+  onPatch: (patch: TextLayerPatch) => void;
+  onReset: () => void;
+  onClose: () => void;
+}
+
+function SelectedTextPanel({ layer, onPatch, onReset, onClose }: SelectedTextPanelProps) {
+  const minX = -layer.width + 60;
+  const maxX = CANVAS_WIDTH - 60;
+  const lineCount = Math.max(1, Math.min(4, layer.text.split(/\r?\n/).length));
+
+  return (
+    <InspectorSection
+      title="Selected text"
+      hint={layer.group === 'Chrome' ? 'Slide chrome' : 'Slide layer'}
+    >
+      <div
+        className="space-y-4 rounded-xl border border-accent/25 bg-accent/[0.055] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
+        data-selected-text-panel={layer.id}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="truncate text-[12px] font-semibold text-slate-100">{layer.label}</div>
+            <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
+              <span className="truncate font-mono">{layer.id}</span>
+              {layer.overridden ? (
+                <span className="shrink-0 rounded-full border border-accent/30 bg-accent/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.08em] text-accent">
+                  Custom
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="icon-btn !h-6 !w-6 shrink-0 !rounded-md"
+            title="Deselect text (Esc)"
+            aria-label="Deselect text layer"
+            onClick={onClose}
+          >
+            <X size={12} />
+          </button>
+        </div>
+
+        {layer.textEditable ? (
+          <Field label="Text content" hint="Saved with this slide">
+            <TextArea
+              rows={lineCount}
+              value={layer.text}
+              maxLength={400}
+              spellCheck={false}
+              aria-label="Selected text content"
+              style={{ fontSize: 12.5, lineHeight: 1.45 }}
+              onChange={(event) => onPatch({ text: event.target.value })}
+            />
+          </Field>
+        ) : (
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            This line is generated from the metadata fields below. You can still move, resize, align
+            and restyle its text box here or directly on the canvas.
+          </p>
+        )}
+
+        <NumberRangeField
+          label="Font size"
+          ariaLabel="Font size"
+          value={layer.fontSize}
+          min={TEXT_LAYER_LIMITS.minFontSize}
+          max={TEXT_LAYER_LIMITS.maxFontSize}
+          step={1}
+          decimals={1}
+          unit="px"
+          onChange={(fontSize) => onPatch({ fontSize })}
+        />
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <NumberField
+            label="X position"
+            ariaLabel="X position"
+            value={layer.x}
+            min={minX}
+            max={maxX}
+            step={1}
+            decimals={1}
+            unit="px"
+            onChange={(x) => onPatch({ x })}
+          />
+          <NumberField
+            label="Y position"
+            ariaLabel="Y position"
+            value={layer.y}
+            min={TEXT_LAYER_LIMITS.minY}
+            max={CANVAS_HEIGHT - 24}
+            step={1}
+            decimals={1}
+            unit="px"
+            onChange={(y) => onPatch({ y })}
+          />
+        </div>
+
+        <div>
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <span className="field-label">Text alignment</span>
+            <span className="text-[10.5px] text-slate-500">Inside the text box</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-white/[0.07] bg-black/20 p-1">
+            {ALIGN_OPTIONS.map(({ value, label, icon: Icon }) => {
+              const active = layer.align === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-label={`Align ${label.toLowerCase()}`}
+                  aria-pressed={active}
+                  title={`Align ${label.toLowerCase()}`}
+                  onClick={() => onPatch({ align: value })}
+                  className={cn(
+                    'flex h-8 items-center justify-center gap-1.5 rounded-md text-[10.5px] font-semibold transition-colors duration-150',
+                    active
+                      ? 'bg-accent/20 text-white shadow-[inset_0_0_0_1px_rgb(var(--accent-rgb)/0.5)]'
+                      : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200',
+                  )}
+                >
+                  <Icon size={13} />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <NumberRangeField
+          label="Line height"
+          ariaLabel="Line height"
+          value={layer.lineHeight}
+          min={TEXT_LAYER_LIMITS.minLineHeight}
+          max={TEXT_LAYER_LIMITS.maxLineHeight}
+          step={0.05}
+          decimals={2}
+          onChange={(lineHeight) => onPatch({ lineHeight })}
+        />
+
+        <button
+          type="button"
+          className="btn btn-subtle w-full"
+          title="Restore this text layer's template position, font size, alignment and line height"
+          onClick={onReset}
+        >
+          <RotateCcw size={13} />
+          Reset Position &amp; Size
+        </button>
+      </div>
+    </InspectorSection>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Template editors                                                           */
+/* -------------------------------------------------------------------------- */
+
 function CoverEditor({
   slide,
+  layers,
   onChange,
   onError,
 }: {
   slide: CoverSlide;
-  onChange: (next: CoverSlide) => void;
+  layers: ResolvedTextLayer[];
+  onChange: (next: Slide) => void;
   onError: (message: string) => void;
 }) {
   const opacity = slide.watermarkOpacity ?? 0.26;
@@ -138,15 +363,22 @@ function CoverEditor({
         <Field label="Cover headline" hint="One line per row · auto-fits">
           <TextArea
             rows={4}
-            value={slide.headline}
+            value={fieldText(slide, layers, 'headline', slide.headline)}
             maxLength={400}
             spellCheck={false}
             placeholder={'THE BEST\nROCK\nALBUMS\nOF THE YEAR'}
             style={headlineTextareaStyle}
-            onChange={(event) => onChange({ ...slide, headline: event.target.value })}
+            onChange={(event) =>
+              onChange(
+                clearSlideLayerTextOverride(
+                  { ...slide, headline: event.target.value },
+                  'headline',
+                ),
+              )
+            }
           />
         </Field>
-        {hintText('Extra or longer rows shrink automatically so the headline always fits the 1080 × 1080 canvas.')}
+        {hintText('Extra or longer rows shrink automatically so the headline always fits the 1080 × 1350 canvas.')}
       </InspectorSection>
 
       <InspectorSection title="Background">
@@ -177,7 +409,7 @@ function CoverEditor({
             onChange={(watermarkOpacity) => onChange({ ...slide, watermarkOpacity })}
           />
         ) : (
-          hintText('With no photo or video, the cover uses the dark arc-glow template with soft purple light in the top-right corner.')
+          hintText('With no photo or video, the cover uses the dark purple-glow template with soft violet light in the top-right corner.')
         )}
       </InspectorSection>
     </>
@@ -186,11 +418,13 @@ function CoverEditor({
 
 function ShowcaseEditor({
   slide,
+  layers,
   onChange,
   onError,
 }: {
   slide: ShowcaseSlide;
-  onChange: (next: ShowcaseSlide) => void;
+  layers: ResolvedTextLayer[];
+  onChange: (next: Slide) => void;
   onError: (message: string) => void;
 }) {
   return (
@@ -208,19 +442,28 @@ function ShowcaseEditor({
       <InspectorSection title="Billing">
         <Field label="Album title">
           <TextInput
-            value={slide.title}
+            value={fieldText(slide, layers, 'title', slide.title)}
             maxLength={140}
             placeholder="American Football"
-            onChange={(event) => onChange({ ...slide, title: event.target.value })}
+            onChange={(event) =>
+              onChange(clearSlideLayerTextOverride({ ...slide, title: event.target.value }, 'title'))
+            }
           />
         </Field>
         <Field label="Artist name" hint="Shown uppercase">
           <TextInput
-            value={slide.artist}
+            value={fieldText(slide, layers, 'artist', slide.artist)}
             maxLength={120}
             spellCheck={false}
             placeholder="AMERICAN FOOTBALL"
-            onChange={(event) => onChange({ ...slide, artist: event.target.value.toUpperCase() })}
+            onChange={(event) =>
+              onChange(
+                clearSlideLayerTextOverride(
+                  { ...slide, artist: event.target.value.toUpperCase() },
+                  'artist',
+                ),
+              )
+            }
           />
         </Field>
       </InspectorSection>
@@ -256,11 +499,13 @@ function ShowcaseEditor({
 
 function EditorialEditor({
   slide,
+  layers,
   onChange,
   onError,
 }: {
   slide: EditorialSlide;
-  onChange: (next: EditorialSlide) => void;
+  layers: ResolvedTextLayer[];
+  onChange: (next: Slide) => void;
   onError: (message: string) => void;
 }) {
   return (
@@ -287,27 +532,41 @@ function EditorialEditor({
       <InspectorSection title="Story">
         <Field label="Date line" hint="Small label above the headline">
           <TextInput
-            value={slide.dateLabel}
+            value={fieldText(slide, layers, 'date', slide.dateLabel)}
             maxLength={100}
             placeholder="WEEK 49 · FRIDAY, DECEMBER 4"
-            onChange={(event) => onChange({ ...slide, dateLabel: event.target.value.toUpperCase() })}
+            onChange={(event) =>
+              onChange(
+                clearSlideLayerTextOverride(
+                  { ...slide, dateLabel: event.target.value.toUpperCase() },
+                  'date',
+                ),
+              )
+            }
           />
         </Field>
         <Field label="Headline" hint="One line per row · auto-fits">
           <TextArea
             rows={3}
-            value={slide.headline}
+            value={fieldText(slide, layers, 'headline', slide.headline)}
             maxLength={400}
             spellCheck={false}
             placeholder={'NEW ALBUMS\nOUT TODAY'}
             style={headlineTextareaStyle}
-            onChange={(event) => onChange({ ...slide, headline: event.target.value })}
+            onChange={(event) =>
+              onChange(
+                clearSlideLayerTextOverride(
+                  { ...slide, headline: event.target.value },
+                  'headline',
+                ),
+              )
+            }
           />
         </Field>
       </InspectorSection>
 
       <InspectorSection title="Footer branding">
-        {hintText('The footer uses your project Brand name and highlights ALBUMS in the accent color. Edit it under Project settings in the left sidebar.')}
+        {hintText('The footer uses your project Brand name and highlights ALBUMS in the accent color. Edit it under Project settings in the left sidebar, or select it on the canvas.')}
       </InspectorSection>
     </>
   );
@@ -315,11 +574,13 @@ function EditorialEditor({
 
 function FeaturedEditor({
   slide,
+  layers,
   onChange,
   onError,
 }: {
   slide: FeaturedSlide;
-  onChange: (next: FeaturedSlide) => void;
+  layers: ResolvedTextLayer[];
+  onChange: (next: Slide) => void;
   onError: (message: string) => void;
 }) {
   return (
@@ -353,19 +614,30 @@ function FeaturedEditor({
       <InspectorSection title="Billing">
         <Field label="Artist name">
           <TextInput
-            value={slide.artist}
+            value={fieldText(slide, layers, 'artist', slide.artist)}
             maxLength={120}
             spellCheck={false}
             placeholder="LUMEN PARK"
-            onChange={(event) => onChange({ ...slide, artist: event.target.value.toUpperCase() })}
+            onChange={(event) =>
+              onChange(
+                clearSlideLayerTextOverride(
+                  { ...slide, artist: event.target.value.toUpperCase() },
+                  'artist',
+                ),
+              )
+            }
           />
         </Field>
         <Field label="Album title">
           <TextInput
-            value={slide.title}
+            value={fieldText(slide, layers, 'title', slide.title)}
             maxLength={140}
             placeholder="Neon Weather"
-            onChange={(event) => onChange({ ...slide, title: event.target.value })}
+            onChange={(event) =>
+              onChange(
+                clearSlideLayerTextOverride({ ...slide, title: event.target.value }, 'title'),
+              )
+            }
           />
         </Field>
       </InspectorSection>
@@ -413,11 +685,13 @@ function FeaturedEditor({
 
 function Top5Editor({
   slide,
+  layers,
   onChange,
   onError,
 }: {
   slide: Top5Slide;
-  onChange: (next: Top5Slide) => void;
+  layers: ResolvedTextLayer[];
+  onChange: (next: Slide) => void;
   onError: (message: string) => void;
 }) {
   const items = slide.items;
@@ -430,17 +704,37 @@ function Top5Editor({
       : (items[0]?.id ?? null);
 
   const updateItem = (itemId: string, patch: Partial<Top5Item>) => {
-    onChange({
+    const index = items.findIndex((item) => item.id === itemId);
+    const nextSlide: Top5Slide = {
       ...slide,
       items: items.map((item) => (item.id === itemId ? { ...item, ...patch } : item)),
-    });
+    };
+    const clearedIds: string[] = [];
+    if (index >= 0) {
+      if ('artist' in patch) clearedIds.push(`row.${index}.artist`);
+      if ('title' in patch) clearedIds.push(`row.${index}.title`);
+    }
+    onChange(clearSlideLayerTextOverrides(nextSlide, clearedIds));
   };
 
   const removeItem = (itemId: string) => {
     if (items.length <= 1) return;
-    const nextItems = items.filter((item) => item.id !== itemId);
-    onChange({ ...slide, items: nextItems });
-    if (openId === itemId) setExpandedId(nextItems[0]?.id ?? null);
+    const removedIndex = items.findIndex((item) => item.id === itemId);
+    let nextSlide: Top5Slide = {
+      ...slide,
+      items: items.filter((item) => item.id !== itemId),
+    };
+    if (removedIndex >= 0) {
+      // Row-indexed overrides shift up after a removal; drop text overrides so
+      // the remaining rows always mirror their item fields.
+      const clearedIds: string[] = [];
+      for (let index = removedIndex; index < 5; index += 1) {
+        clearedIds.push(`row.${index}.artist`, `row.${index}.title`);
+      }
+      nextSlide = clearSlideLayerTextOverrides(nextSlide, clearedIds) as Top5Slide;
+    }
+    onChange(nextSlide);
+    if (openId === itemId) setExpandedId(nextSlide.items[0]?.id ?? null);
   };
 
   const addItem = () => {
@@ -455,10 +749,17 @@ function Top5Editor({
       <InspectorSection title="Heading">
         <Field label="Section heading" hint="Leave empty to hide">
           <TextInput
-            value={slide.heading ?? ''}
+            value={fieldText(slide, layers, 'heading', slide.heading ?? '')}
             maxLength={80}
             placeholder="TOP 5 ALBUMS"
-            onChange={(event) => onChange({ ...slide, heading: event.target.value.toUpperCase() })}
+            onChange={(event) =>
+              onChange(
+                clearSlideLayerTextOverrides(
+                  { ...slide, heading: event.target.value.toUpperCase() },
+                  ['heading', 'shortlist'],
+                ),
+              )
+            }
           />
         </Field>
       </InspectorSection>
@@ -569,7 +870,7 @@ function Top5Editor({
                     />
                     <Field label="Artist name">
                       <TextInput
-                        value={item.artist}
+                        value={fieldText(slide, layers, `row.${index}.artist`, item.artist)}
                         maxLength={120}
                         spellCheck={false}
                         placeholder="ARTIST NAME"
@@ -580,7 +881,7 @@ function Top5Editor({
                     </Field>
                     <Field label="Album title">
                       <TextInput
-                        value={item.title}
+                        value={fieldText(slide, layers, `row.${index}.title`, item.title)}
                         maxLength={140}
                         placeholder="Album title"
                         onChange={(event) => updateItem(item.id, { title: event.target.value })}
@@ -660,26 +961,46 @@ function Top5Editor({
 }
 
 /** Contextual data editor for the selected slide's template. */
-export function Inspector({ slide, index, total, onChange, onError }: InspectorProps) {
+export function Inspector({
+  slide,
+  layers,
+  selectedLayerId,
+  index,
+  total,
+  onChange,
+  onPatchTextLayer,
+  onResetTextLayer,
+  onSelectTextLayer,
+  onError,
+}: InspectorProps) {
   if (!slide) return null;
   const info = TEMPLATE_INFO[slide.type];
+  const selectedLayer = findTextLayer(layers, selectedLayerId);
 
   let editor: ReactNode;
   switch (slide.type) {
     case 'cover':
-      editor = <CoverEditor slide={slide} onChange={onChange} onError={onError} />;
+      editor = <CoverEditor slide={slide} layers={layers} onChange={onChange} onError={onError} />;
       break;
     case 'showcase':
-      editor = <ShowcaseEditor slide={slide} onChange={onChange} onError={onError} />;
+      editor = <ShowcaseEditor slide={slide} layers={layers} onChange={onChange} onError={onError} />;
       break;
     case 'editorial':
-      editor = <EditorialEditor slide={slide} onChange={onChange} onError={onError} />;
+      editor = <EditorialEditor slide={slide} layers={layers} onChange={onChange} onError={onError} />;
       break;
     case 'featured':
-      editor = <FeaturedEditor slide={slide} onChange={onChange} onError={onError} />;
+      editor = <FeaturedEditor slide={slide} layers={layers} onChange={onChange} onError={onError} />;
       break;
     case 'top5':
-      editor = <Top5Editor key={slide.id} slide={slide} onChange={onChange} onError={onError} />;
+      editor = (
+        <Top5Editor
+          key={slide.id}
+          slide={slide}
+          layers={layers}
+          onChange={onChange}
+          onError={onError}
+        />
+      );
       break;
     default:
       editor = null;
@@ -715,14 +1036,23 @@ export function Inspector({ slide, index, total, onChange, onError }: InspectorP
       </div>
 
       <div key={slide.id} className="studio-scroll min-h-0 flex-1 overflow-y-auto px-5 py-5">
+        {selectedLayer ? (
+          <SelectedTextPanel
+            key={`${slide.id}:${selectedLayer.id}`}
+            layer={selectedLayer}
+            onPatch={(patch) => onPatchTextLayer(selectedLayer.id, patch)}
+            onReset={() => onResetTextLayer(selectedLayer.id)}
+            onClose={() => onSelectTextLayer(null)}
+          />
+        ) : null}
         {editor}
       </div>
 
       <div className="flex shrink-0 items-start gap-2 border-t border-white/[0.06] bg-white/[0.018] px-5 py-3 text-[10.5px] leading-relaxed text-slate-500">
         <Info size={12} className="mt-0.5 shrink-0 text-slate-600" />
         <span>
-          Changes update the preview instantly and autosave to this device. Accent and year come from
-          Project settings.
+          Click any text directly on the canvas to move, resize or align it. Changes update the
+          preview instantly and autosave to this device; accent and year come from Project settings.
         </span>
       </div>
     </aside>

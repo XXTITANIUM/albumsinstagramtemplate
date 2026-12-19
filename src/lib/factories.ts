@@ -1,4 +1,4 @@
-import {
+﻿import {
   HYPE_LEVELS,
   type CoverSlide,
   type EditorialSlide,
@@ -58,6 +58,7 @@ export function createCoverSlide(overrides: Partial<CoverSlide> = {}): CoverSlid
     headline: overrides.headline ?? 'THE BEST\nROCK\nALBUMS\nOF THE YEAR',
     backgroundImage: overrides.backgroundImage,
     watermarkOpacity: overrides.watermarkOpacity ?? 0.26,
+    ...(overrides.textOverrides ? { textOverrides: overrides.textOverrides } : {}),
   };
 }
 
@@ -70,6 +71,7 @@ export function createShowcaseSlide(overrides: Partial<ShowcaseSlide> = {}): Sho
     coverImage: overrides.coverImage,
     backgroundImage: overrides.backgroundImage,
     watermarkOpacity: overrides.watermarkOpacity ?? 0.16,
+    ...(overrides.textOverrides ? { textOverrides: overrides.textOverrides } : {}),
   };
 }
 
@@ -81,6 +83,7 @@ export function createEditorialSlide(overrides: Partial<EditorialSlide> = {}): E
     headline: overrides.headline ?? 'NEW ALBUMS\nOUT TODAY',
     backgroundImage: overrides.backgroundImage,
     watermarkOpacity: overrides.watermarkOpacity ?? 0.16,
+    ...(overrides.textOverrides ? { textOverrides: overrides.textOverrides } : {}),
   };
 }
 
@@ -97,6 +100,7 @@ export function createFeaturedSlide(overrides: Partial<FeaturedSlide> = {}): Fea
     hype: overrides.hype ?? 'MODERATE',
     projection: clamp(Math.round(overrides.projection ?? 72), 1, 100),
     watermarkOpacity: overrides.watermarkOpacity ?? 0.16,
+    ...(overrides.textOverrides ? { textOverrides: overrides.textOverrides } : {}),
   };
 }
 
@@ -109,6 +113,7 @@ export function createTop5Slide(overrides: Partial<Top5Slide> = {}): Top5Slide {
     items: items.length > 0 ? items : createEmptyTop5Items(1),
     backgroundImage: overrides.backgroundImage,
     watermarkOpacity: overrides.watermarkOpacity ?? 0.12,
+    ...(overrides.textOverrides ? { textOverrides: overrides.textOverrides } : {}),
   };
 }
 

@@ -18,6 +18,15 @@ import {
   ProjectValidationError,
 } from './lib/validate';
 import {
+  clearSlideLayerTextOverrides,
+  findTextLayer,
+  patchSlideTextLayer,
+  resetSlideTextLayerGeometry,
+  resolveSlideTextLayers,
+  setSlideTextLayerText,
+  type TextLayerPatch,
+} from './lib/textLayers';
+import {
   copyTextToClipboard,
   openProjectFile,
   saveMp4File,
@@ -114,6 +123,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string>(
     () => createDemoProject().slides[0]?.id ?? '',
   );
+  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -128,8 +138,28 @@ export default function App() {
     project.slides.findIndex((slide) => slide.id === selectedId),
   );
   const selectedSlide = project.slides[selectedIndex];
+  const selectedSlideId = selectedSlide?.id;
+  const selectedLayers = useMemo(
+    () =>
+      selectedSlide
+        ? resolveSlideTextLayers(selectedSlide, project.settings, project.name)
+        : [],
+    [selectedSlide, project.settings, project.name],
+  );
   const accentTriplet = hexToRgbTriplet(project.settings.accentColor);
   const hasTop5 = useMemo(() => project.slides.some((slide) => slide.type === 'top5'), [project.slides]);
+
+  // Selection is per slide: switching slides clears the selected text layer,
+  // and a layer that disappears (e.g. hidden Top 5 heading) is deselected too.
+  useEffect(() => {
+    setSelectedLayerId(null);
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (selectedLayerId && !findTextLayer(selectedLayers, selectedLayerId)) {
+      setSelectedLayerId(null);
+    }
+  }, [selectedLayers, selectedLayerId]);
 
   // ---------- Autosave hydration + persistence ----------
   useEffect(() => {
@@ -143,6 +173,7 @@ export default function App() {
             const restored = normalizeProject(saved);
             setProject(restored);
             setSelectedId(restored.slides[0]?.id ?? '');
+            setSelectedLayerId(null);
             pushToast('Restored your autosaved workspace from this device.', 'info');
           } catch {
             await clearAutosave();
@@ -263,17 +294,96 @@ export default function App() {
     }));
   }, []);
 
+  const handleSelectLayer = useCallback((layerId: string | null) => {
+    setSelectedLayerId(layerId);
+  }, []);
+
+  const handleMoveLayer = useCallback(
+    (layerId: string, x: number, y: number) => {
+      if (!selectedSlideId) return;
+      setProject((previous) => ({
+        ...previous,
+        slides: previous.slides.map((slide) =>
+          slide.id === selectedSlideId
+            ? patchSlideTextLayer(slide, previous.settings, previous.name, layerId, { x, y })
+            : slide,
+        ),
+      }));
+    },
+    [selectedSlideId],
+  );
+
+  const handlePatchTextLayer = useCallback(
+    (layerId: string, patch: TextLayerPatch) => {
+      if (!selectedSlideId) return;
+      setProject((previous) => ({
+        ...previous,
+        slides: previous.slides.map((slide) => {
+          if (slide.id !== selectedSlideId) return slide;
+          let next = slide;
+          if (typeof patch.text === 'string') {
+            next = setSlideTextLayerText(
+              next,
+              previous.settings,
+              previous.name,
+              layerId,
+              patch.text,
+            );
+          }
+          const { text: _text, ...geometry } = patch;
+          if (Object.keys(geometry).length > 0) {
+            next = patchSlideTextLayer(
+              next,
+              previous.settings,
+              previous.name,
+              layerId,
+              geometry,
+            );
+          }
+          return next;
+        }),
+      }));
+    },
+    [selectedSlideId],
+  );
+
+  const handleResetTextLayer = useCallback(
+    (layerId: string) => {
+      if (!selectedSlideId) return;
+      setProject((previous) => ({
+        ...previous,
+        slides: previous.slides.map((slide) =>
+          slide.id === selectedSlideId
+            ? resetSlideTextLayerGeometry(slide, previous.settings, previous.name, layerId)
+            : slide,
+        ),
+      }));
+    },
+    [selectedSlideId],
+  );
+
   const handleSettingsChange = useCallback((patch: Partial<ProjectSettings>) => {
-    setProject((previous) => ({
-      ...previous,
-      settings: { ...previous.settings, ...patch },
-    }));
+    setProject((previous) => {
+      const layerIds: string[] = [];
+      if ('year' in patch) layerIds.push('chrome.year');
+      if ('brandName' in patch) layerIds.push('chrome.brand', 'footer');
+      const slides =
+        layerIds.length > 0
+          ? previous.slides.map((slide) => clearSlideLayerTextOverrides(slide, layerIds))
+          : previous.slides;
+      return {
+        ...previous,
+        slides,
+        settings: { ...previous.settings, ...patch },
+      };
+    });
   }, []);
 
   const handleStartBlankProject = useCallback(() => {
     const next = createBlankProject(project.settings);
     setProject(next);
     setSelectedId(next.slides[0]?.id ?? '');
+    setSelectedLayerId(null);
     setNewProjectOpen(false);
     pushToast('Started a new blank project. Add slides from the template gallery.', 'success');
   }, [project.settings, pushToast]);
@@ -282,12 +392,19 @@ export default function App() {
     const demo = createDemoProject();
     setProject(demo);
     setSelectedId(demo.slides[0]?.id ?? '');
+    setSelectedLayerId(null);
     setNewProjectOpen(false);
     pushToast('Loaded the six-slide demo project.', 'success');
   }, [pushToast]);
 
   const handleProjectNameChange = useCallback((name: string) => {
-    setProject((previous) => ({ ...previous, name }));
+    setProject((previous) => ({
+      ...previous,
+      name,
+      slides: previous.slides.map((slide) =>
+        clearSlideLayerTextOverrides(slide, ['chrome.kicker']),
+      ),
+    }));
   }, []);
 
   const handleAddSlide = useCallback(
@@ -418,8 +535,8 @@ export default function App() {
       if (result.saved) {
         pushToast(
           result.path
-            ? `Exported ${fileName} (1080 × 1080) to ${result.path}`
-            : `Exported ${fileName} (1080 × 1080).`,
+            ? `Exported ${fileName} (1080 × 1350) to ${result.path}`
+            : `Exported ${fileName} (1080 × 1350).`,
           'success',
         );
       } else if (result.canceled) {
@@ -448,8 +565,8 @@ export default function App() {
       if (result.saved) {
         pushToast(
           result.path
-            ? `Exported ${fileName} (1080 × 1080, 5s MP4) to ${result.path}`
-            : `Exported ${fileName} (1080 × 1080, 5s MP4).`,
+            ? `Exported ${fileName} (1080 × 1350, 5s MP4) to ${result.path}`
+            : `Exported ${fileName} (1080 × 1350, 5s MP4).`,
           'success',
         );
       } else if (result.canceled) {
@@ -524,6 +641,7 @@ export default function App() {
       const loaded = parseProjectJson(picked.content);
       setProject(loaded);
       setSelectedId(loaded.slides[0]?.id ?? '');
+      setSelectedLayerId(null);
       pushToast(
         `Loaded “${picked.name}” — ${loaded.slides.length} slide${loaded.slides.length === 1 ? '' : 's'}.`,
         'success',
@@ -564,7 +682,15 @@ export default function App() {
         return;
       }
 
-      if (templatePickerOpen || importOpen || newProjectOpen || isEditing) return;
+      if (templatePickerOpen || importOpen || newProjectOpen) return;
+
+      if (event.key === 'Escape' && selectedLayerId) {
+        event.preventDefault();
+        setSelectedLayerId(null);
+        return;
+      }
+
+      if (isEditing) return;
 
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
@@ -582,6 +708,7 @@ export default function App() {
     importOpen,
     newProjectOpen,
     selectedIndex,
+    selectedLayerId,
     templatePickerOpen,
   ]);
 
@@ -637,13 +764,21 @@ export default function App() {
           project={project}
           selectedIndex={selectedIndex}
           onNavigate={goToSlide}
+          selectedLayerId={selectedLayerId}
+          onSelectLayer={handleSelectLayer}
+          onMoveLayer={handleMoveLayer}
         />
 
         <Inspector
           slide={selectedSlide}
+          layers={selectedLayers}
+          selectedLayerId={selectedLayerId}
           index={selectedIndex}
           total={project.slides.length}
           onChange={handleSlideChange}
+          onPatchTextLayer={handlePatchTextLayer}
+          onResetTextLayer={handleResetTextLayer}
+          onSelectTextLayer={handleSelectLayer}
           onError={(message) => pushToast(message, 'error')}
         />
       </div>
@@ -670,7 +805,7 @@ export default function App() {
         onLoadDemo={handleLoadDemoProject}
       />
 
-      {/* Off-screen 1:1 render target for PNG and MP4 exports */}
+      {/* Off-screen 4:5 render target for PNG and MP4 exports */}
       <ExportStage ref={stageRef} project={project} />
 
       <Toasts toasts={toasts} onDismiss={dismissToast} />
