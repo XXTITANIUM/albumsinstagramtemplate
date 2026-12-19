@@ -3,6 +3,8 @@ import type {
   SaveMp4Result,
   SavePngResult,
   SavePngSequenceResult,
+  SaveVideoResult,
+  VideoExportFormat,
 } from '../types/electron';
 
 function hasElectronApi(): boolean {
@@ -35,6 +37,22 @@ function downloadText(text: string, name: string, mime = 'application/json'): vo
 export async function savePngFile(defaultName: string, dataUrl: string): Promise<SavePngResult> {
   if (hasElectronApi() && window.albumsAPI) {
     return window.albumsAPI.savePng({ defaultName, dataUrl });
+  }
+  downloadDataUrl(dataUrl, defaultName);
+  return { saved: true, path: defaultName };
+}
+
+/** Save one MP4 or WebM via a native save dialog (or browser download in web preview). */
+export async function saveVideoFile(
+  defaultName: string,
+  dataUrl: string,
+  format: VideoExportFormat = 'mp4',
+): Promise<SaveVideoResult> {
+  if (hasElectronApi() && window.albumsAPI) {
+    if (typeof window.albumsAPI.saveVideo === 'function') {
+      return window.albumsAPI.saveVideo({ defaultName, dataUrl, format });
+    }
+    return window.albumsAPI.saveMp4({ defaultName, dataUrl });
   }
   downloadDataUrl(dataUrl, defaultName);
   return { saved: true, path: defaultName };

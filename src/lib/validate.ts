@@ -9,7 +9,9 @@ import {
   type TextLayerOverride,
   type Top5Item,
 } from '../types/project';
+import { normalizeCanvasFormat } from './canvas';
 import { createEmptyTop5Items, makeId } from './factories';
+import { normalizeVideoEdit } from './videoEdit';
 import {
   clampFontSize,
   clampLayerX,
@@ -155,6 +157,11 @@ function normalizeTextOverrides(value: unknown): Record<string, TextLayerOverrid
 function normalizeSettings(raw: unknown): ProjectSettings {
   const record = isRecord(raw) ? raw : {};
   const rawYear = asString(record.year);
+  // Keep the default vertical preset implicit so project files written before
+  // canvas presets existed normalise to the exact same shape.
+  const canvasFormat = normalizeCanvasFormat(
+    record.canvasFormat ?? record.canvas_format ?? record.canvas ?? record.format,
+  );
   return {
     // Explicitly blank years stay blank (hidden on slides); only a missing year defaults.
     year: rawYear === undefined ? DEFAULT_YEAR : rawYear.trim().slice(0, 12),
@@ -162,6 +169,7 @@ function normalizeSettings(raw: unknown): ProjectSettings {
     accentColor: normalizeHexColor(record.accentColor, DEFAULT_ACCENT),
     headlineFont: normalizeHeadlineFont(record.headlineFont ?? record.headline_font),
     bodyFont: normalizeBodyFont(record.bodyFont ?? record.body_font),
+    ...(canvasFormat === 'square' ? { canvasFormat } : {}),
   };
 }
 
@@ -274,11 +282,13 @@ function normalizeSlide(raw: unknown, index: number, usedIds: Set<string>): Slid
   // files (which omit them) byte-for-byte equivalent after normalisation.
   const videoSound = normalizeBoolean(raw.videoSound ?? raw.video_sound);
   const videoVolume = normalizeVideoVolume(raw.videoVolume ?? raw.video_volume);
+  const videoEdit = normalizeVideoEdit(raw.videoEdit ?? raw.video_edit);
   const textOverrides = normalizeTextOverrides(raw.textOverrides ?? raw.text_overrides);
   return {
     ...slide,
     ...(videoSound !== undefined ? { videoSound } : {}),
     ...(videoVolume !== undefined ? { videoVolume } : {}),
+    ...(videoEdit ? { videoEdit } : {}),
     ...(textOverrides ? { textOverrides } : {}),
   };
 }

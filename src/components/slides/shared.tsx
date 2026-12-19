@@ -1,9 +1,16 @@
 import { Disc3, ImagePlus } from 'lucide-react';
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { isVideoSrc } from '../../lib/media';
 import { HYPE_BADGES, projectionBadge } from '../../lib/style';
 import { DEFAULT_BODY_FONT, bodyFontStack } from '../../lib/typography';
-import type { HypeLevel } from '../../types/project';
+import {
+  ensureFiniteVideoDuration,
+  resolveVideoEdit,
+  sampleVideoPlayback,
+  videoEditTransform,
+  type ResolvedVideoEdit,
+} from '../../lib/videoEdit';
+import type { HypeLevel, SlideVideoEdit } from '../../types/project';
 
 const DEFAULT_BODY_STACK = bodyFontStack(DEFAULT_BODY_FONT);
 
@@ -172,29 +179,192 @@ interface SlideVideoProps {
   sound?: boolean;
   /** Playback volume from 0 to 1. */
   volume?: number;
+  /** Optional trim, speed, framing, fade, loop and custom-audio edits. */
+  edit?: SlideVideoEdit;
+}
+
+function needsEditedPlayback(edit: ResolvedVideoEdit): boolean {
+  return (
+    edit.trimStart > 0 ||
+    edit.trimEnd !== null ||
+    edit.speed !== 1 ||
+    edit.loopMode !== 'loop' ||
+    edit.fadeIn > 0 ||
+    edit.fadeOut > 0 ||
+    Boolean(edit.audioDataUrl)
+  );
 }
 
 /**
- * Looping, muted-by-default slide video. When `sound` is enabled it unmutes in
- * place, applies the chosen volume and retries playback from user gestures.
+ * Looping slide video. Default clips play natively for smoothness; edited
+ * clips (trim, speed, boomerang, freeze-frame, fades, custom audio) are driven
+ * by a deterministic playback sampler so previews and exports agree.
  */
-function SlideVideo({ src, variant, style, className, sound = false, volume = 1 }: SlideVideoProps) {
+function SlideVideo({
+  src,
+  variant,
+  style,
+  className,
+  sound = false,
+  volume = 1,
+  edit,
+}: SlideVideoProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const resolved = useMemo(() => resolveVideoEdit(edit), [edit]);
   const safeVolume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 1;
+  const customPlayback = needsEditedPlayback(resolved);
+  const baseTransform = typeof style.transform === 'string' ? style.transform : undefined;
+  const editTransform = videoEditTransform(resolved, baseTransform);
+  const baseOpacity = typeof style.opacity === 'number' ? style.opacity : 1;
+  const fit = resolved.fit === 'fit' ? 'contain' : 'cover';
+  const audible = Boolean(sound && safeVolume > 0);
+
+  const videoStyle: CSSProperties = {
+    ...style,
+    objectFit: fit,
+    transform: editTransform,
+    opacity: baseOpacity,
+    ...(resolved.panX !== 0 || resolved.panY !== 0 || resolved.zoom !== 1
+      ? { transformOrigin: 'center center' }
+      : {}),
+  };
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    video.muted = !sound;
-    video.volume = safeVolume;
-    if (sound && safeVolume > 0) {
+
+    if (!customPlayback) {
+      video.style.opacity = String(baseOpacity);
+      video.muted = !audible;
+      video.volume = safeVolume;
+      video.playbackRate = resolved.speed;
+      video.loop = true;
       const attempt = video.play();
       if (attempt) void attempt.catch(() => undefined);
+      return;
     }
-  }, [safeVolume, sound, src]);
 
-  const playWithSound = (video: HTMLVideoElement) => {
-    if (!sound) return;
+    // Edited playback: pause the element and seek a deterministic timeline.
+    let cancelled = false;
+    let rafId = 0;
+    let duration = 0;
+    let startedAt = performance.now();
+    let audio: HTMLAudioElement | null = null;
+    let lastDirection: 1 | -1 | 0 = 0;
+    let lastLocal = -1;
+
+    video.pause();
+    video.muted = true;
+    video.loop = false;
+
+    const audioSrc = resolved.audioDataUrl || (audible ? src : '');
+    if (audible && audioSrc) {
+      const customAudio = Boolean(resolved.audioDataUrl);
+      audio = new Audio(audioSrc);
+      audio.preload = 'auto';
+      audio.loop = customAudio;
+      audio.volume = safeVolume;
+      audio.playbackRate = customAudio ? 1 : resolved.speed;
+      audio.muted = false;
+    }
+
+    const tryPlayAudio = () => {
+      if (!audio) return;
+      const attempt = audio.play();
+      if (attempt) void attempt.catch(() => undefined);
+    };
+
+    const tick = (now: number) => {
+      if (cancelled) return;
+      if (duration > 0) {
+        const elapsed = (now - startedAt) / 1000;
+        const sample = sampleVideoPlayback(resolved, duration, elapsed);
+        const target = Math.max(0, Math.min(duration, sample.mediaTime));
+        if (Math.abs(video.currentTime - target) > 0.001) {
+          try {
+            video.currentTime = target;
+          } catch {
+            // Seeking can fail briefly while metadata is loading.
+          }
+        }
+        video.style.opacity = String(baseOpacity * sample.opacity);
+        if (audio) {
+          if (sample.direction === 0) {
+            audio.pause();
+          } else if (sample.direction === -1) {
+            audio.pause();
+          } else {
+            const wrapped = sample.localPlaybackSeconds < lastLocal - 0.5;
+            if (wrapped || lastDirection !== 1) {
+              try {
+                if (resolved.audioDataUrl) {
+                  const audioDuration =
+                    Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+                  audio.currentTime =
+                    audioDuration > 0 ? sample.localPlaybackSeconds % audioDuration : 0;
+                } else {
+                  audio.currentTime = sample.mediaTime;
+                }
+              } catch {
+                // Metadata may not be ready yet.
+              }
+              tryPlayAudio();
+            }
+          }
+          lastDirection = sample.direction;
+        }
+        lastLocal = sample.localPlaybackSeconds;
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const start = () => {
+      if (cancelled) return;
+      startedAt = performance.now();
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const onLoaded = () => {
+      const prepare = async () => {
+        const value = await ensureFiniteVideoDuration(video);
+        if (cancelled) return;
+        duration = value;
+        start();
+        if (audio && duration > 0) {
+          try {
+            audio.currentTime = resolved.audioDataUrl
+              ? 0
+              : sampleVideoPlayback(resolved, duration, 0).mediaTime;
+          } catch {
+            // Audio metadata may still be loading.
+          }
+          tryPlayAudio();
+        }
+      };
+      void prepare();
+    };
+
+    if (video.readyState >= 1) {
+      onLoaded();
+    } else {
+      video.addEventListener('loadedmetadata', onLoaded);
+    }
+
+    return () => {
+      cancelled = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      video.removeEventListener('loadedmetadata', onLoaded);
+      video.style.opacity = String(baseOpacity);
+      if (audio) {
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+      }
+    };
+  }, [audible, baseOpacity, customPlayback, resolved, safeVolume, src]);
+
+  const playNatively = (video: HTMLVideoElement) => {
+    if (!audible || customPlayback) return;
     video.muted = false;
     video.volume = safeVolume;
     const attempt = video.play();
@@ -206,18 +376,18 @@ function SlideVideo({ src, variant, style, className, sound = false, volume = 1 
       ref={videoRef}
       data-slide-video={variant}
       src={src}
-      autoPlay
-      muted={!sound}
-      loop
+      autoPlay={!customPlayback}
+      muted={!audible || customPlayback}
+      loop={!customPlayback}
       playsInline
       preload="auto"
       aria-hidden="true"
       tabIndex={-1}
       draggable={false}
       className={className}
-      style={style}
-      onLoadedData={(event) => playWithSound(event.currentTarget)}
-      onClick={(event) => playWithSound(event.currentTarget)}
+      style={videoStyle}
+      onLoadedData={(event) => playNatively(event.currentTarget)}
+      onClick={(event) => playNatively(event.currentTarget)}
     />
   );
 }
@@ -228,6 +398,7 @@ interface PhotoProps {
   className?: string;
   videoSound?: boolean;
   videoVolume?: number;
+  videoEdit?: SlideVideoEdit;
 }
 
 /** Full-bleed background photo or looping video layer. */
@@ -237,6 +408,7 @@ export function FullBleedPhoto({
   className,
   videoSound = false,
   videoVolume = 1,
+  videoEdit,
 }: PhotoProps) {
   if (!src) return null;
   const layerStyle: CSSProperties = {
@@ -254,6 +426,7 @@ export function FullBleedPhoto({
         variant="full-bleed"
         sound={videoSound}
         volume={videoVolume}
+        edit={videoEdit}
         className={className}
         style={layerStyle}
       />
@@ -277,6 +450,7 @@ interface WatermarkLayerProps {
   scale?: number;
   videoSound?: boolean;
   videoVolume?: number;
+  videoEdit?: SlideVideoEdit;
 }
 
 /** Oversized, heavily blurred backdrop image or video used behind covers and lists. */
@@ -287,6 +461,7 @@ export function WatermarkLayer({
   scale = 1.32,
   videoSound = false,
   videoVolume = 1,
+  videoEdit,
 }: WatermarkLayerProps) {
   if (!src || opacity <= 0) return null;
   const layerStyle: CSSProperties = {
@@ -306,6 +481,7 @@ export function WatermarkLayer({
         variant="watermark"
         sound={videoSound}
         volume={videoVolume}
+        edit={videoEdit}
         style={layerStyle}
       />
     );

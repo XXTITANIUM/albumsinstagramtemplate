@@ -40,7 +40,7 @@ export function EditorialSlide({
       <div className="absolute inset-0" data-slide-base="" style={{ backgroundColor: '#07080D' }} />
 
       {backgroundImage ? (
-        <FullBleedPhoto src={backgroundImage} videoSound={videoSound} videoVolume={videoVolume} />
+        <FullBleedPhoto src={backgroundImage} videoSound={videoSound} videoVolume={videoVolume} videoEdit={slide.videoEdit} />
       ) : (
         <EmptyPhotoBackdrop variant="editorial" accentColor={accent} fontFamily={bodyFont} />
       )}

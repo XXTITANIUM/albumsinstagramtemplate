@@ -394,6 +394,90 @@ describe('Text layer editing markup', () => {
   });
 });
 
+describe('Canvas format presets', () => {
+  const squareSettings: ProjectSettings = { ...settings, canvasFormat: 'square' };
+
+  it('renders square 1080×1080 static previews and exports without buttons or guides', () => {
+    for (const [index, slide] of demo.slides.entries()) {
+      const html = renderToStaticMarkup(
+        <SlideCanvas
+          slide={slide}
+          settings={squareSettings}
+          index={index}
+          total={demo.slides.length}
+          showNavigation={false}
+        />,
+      );
+      expect(html).toContain('data-slide-format="square"');
+      expect(html).toContain('data-slide-height="1080"');
+      expect(html).toContain('width:1080px;height:1080px');
+      expect(html).not.toContain('<button');
+      expect(html).not.toContain('data-text-selection-outline');
+      expect(html).not.toContain('data-text-handle');
+      expect(html).not.toContain('data-snap-guide');
+    }
+    const showcase = renderToStaticMarkup(
+      <SlideCanvas
+        slide={byType('showcase')}
+        settings={squareSettings}
+        index={1}
+        total={demo.slides.length}
+        showNavigation={false}
+      />,
+    );
+    expect(showcase).toContain('top:816px');
+    expect(showcase).not.toContain('top:1020px');
+  });
+
+  it('scales selected text overrides proportionally in square previews and exports', () => {
+    const overridden: Slide = {
+      ...byType('cover'),
+      textOverrides: {
+        headline: { text: 'SQUARE\nEDIT', x: 130, y: 210, fontSize: 120, align: 'center' },
+        'chrome.year': { x: 500, align: 'center' },
+      },
+    };
+    const square = renderToStaticMarkup(
+      <SlideCanvas
+        slide={overridden}
+        settings={squareSettings}
+        index={0}
+        total={demo.slides.length}
+        interactive
+        textEditing
+        selectedLayerId="headline"
+        onSelectLayer={() => undefined}
+        onMoveLayer={() => undefined}
+      />,
+    );
+    expect(square).toContain('data-slide-format="square"');
+    expect(square).toContain('left:130px;top:168px;width:888px');
+    expect(square).toContain('font-size:96px');
+    expect(square).toContain('<div>SQUARE</div><div>EDIT</div>');
+
+    const exported = renderToStaticMarkup(
+      <SlideCanvas
+        slide={overridden}
+        settings={squareSettings}
+        index={0}
+        total={demo.slides.length}
+        showNavigation={false}
+      />,
+    );
+    expect(exported).toContain('left:130px;top:168px;width:888px');
+    expect(exported).toContain('font-size:96px');
+    expect(exported).not.toContain('<button');
+    expect(exported).not.toContain('data-text-editing');
+    expect(exported).not.toContain('data-text-selection-outline');
+    expect(exported).not.toContain('data-snap-guide');
+
+    const vertical = render(overridden, 0);
+    expect(vertical).toContain('data-slide-format="vertical"');
+    expect(vertical).toContain('data-slide-height="1350"');
+    expect(vertical).toContain('left:130px;top:210px;width:888px');
+  });
+});
+
 describe('Top5Slide', () => {
   it('renders five ranked albums with artist, title, metadata and badges', () => {
     const slide = byType('top5');

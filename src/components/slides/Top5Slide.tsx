@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { canvasMetricsOf } from '../../lib/canvas';
 import {
   TOP5_LAYOUT,
   findTextLayer,
@@ -47,9 +48,12 @@ export function Top5Slide({
     slide.backgroundImage?.trim() || slide.items[0]?.coverImage?.trim() || undefined;
 
   // Same row geometry the text-layer resolver uses for defaults.
-  const listTop = heading ? TOP5_LAYOUT.listTopWithHeading : TOP5_LAYOUT.listTopNoHeading;
-  const rowHeight = heading ? TOP5_LAYOUT.rowHeightWithHeading : TOP5_LAYOUT.rowHeightNoHeading;
-  const coverTopOffset = Math.round((rowHeight - TOP5_LAYOUT.coverSize) / 2);
+  const ratio = canvasMetricsOf(settings).ratio;
+  const listTop = (heading ? TOP5_LAYOUT.listTopWithHeading : TOP5_LAYOUT.listTopNoHeading) * ratio;
+  const rowHeight =
+    (heading ? TOP5_LAYOUT.rowHeightWithHeading : TOP5_LAYOUT.rowHeightNoHeading) * ratio;
+  const coverSize = TOP5_LAYOUT.coverSize * ratio;
+  const coverTopOffset = Math.round((rowHeight - coverSize) / 2);
 
   const shortlistLayer = findTextLayer(layers, 'shortlist');
   const headingLayer = findTextLayer(layers, 'heading');
@@ -65,6 +69,7 @@ export function Top5Slide({
         scale={1.36}
         videoSound={videoSound}
         videoVolume={videoVolume}
+        videoEdit={slide.videoEdit}
       />
 
       <div
@@ -157,8 +162,8 @@ export function Top5Slide({
                 position: 'absolute',
                 left: TOP5_LAYOUT.sideLeft + TOP5_LAYOUT.rankWidth,
                 top: rowTop + coverTopOffset,
-                width: TOP5_LAYOUT.coverSize,
-                height: TOP5_LAYOUT.coverSize,
+                width: coverSize,
+                height: coverSize,
                 overflow: 'hidden',
                 borderRadius: 8,
                 border: '1px solid rgba(255,255,255,0.16)',

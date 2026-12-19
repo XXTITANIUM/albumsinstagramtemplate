@@ -1,7 +1,9 @@
 import { fitHeadlineFontSize } from '../components/slides/fit';
+import { canvasFormatOf, canvasMetrics } from './canvas';
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
+  type CanvasFormat,
   type HypeLevel,
   type ProjectSettings,
   type Slide,
@@ -179,6 +181,13 @@ export interface ResolvedTextLayer {
   overridden: boolean;
   textOverridden: boolean;
   geometryOverridden: boolean;
+  /** Reference 1080×1350 geometry (used to store compact, format-independent overrides). */
+  refX: number;
+  refY: number;
+  refFontSize: number;
+  refDefaultX: number;
+  refDefaultY: number;
+  refDefaultFontSize: number;
 }
 
 interface LayerDefault {
@@ -223,8 +232,8 @@ export function clampLayerX(x: number, width: number): number {
   return clampNumber(x, min, max);
 }
 
-export function clampLayerY(y: number): number {
-  return clampNumber(y, TEXT_LAYER_LIMITS.minY, CANVAS_HEIGHT - 24);
+export function clampLayerY(y: number, canvasHeight: number = CANVAS_HEIGHT): number {
+  return clampNumber(y, TEXT_LAYER_LIMITS.minY, canvasHeight - 24);
 }
 
 export function sanitizeLayerText(text: string): string {
@@ -611,12 +620,19 @@ function chromeLayers(settings: ProjectSettings, projectName?: string): LayerDef
   ];
 }
 
-function resolveLayer(def: LayerDefault, rawOverride: TextLayerOverride | undefined): ResolvedTextLayer {
+function resolveLayer(
+  def: LayerDefault,
+  rawOverride: TextLayerOverride | undefined,
+  format: CanvasFormat,
+): ResolvedTextLayer {
+  const { ratio } = canvasMetrics(format);
   const textEditable = def.textEditable !== false;
   const override = rawOverride && typeof rawOverride === 'object' ? rawOverride : undefined;
-  const x = isFiniteNumber(override?.x) ? clampLayerX(override!.x!, def.width) : def.x;
-  const y = isFiniteNumber(override?.y) ? clampLayerY(override!.y!) : def.y;
-  const fontSize = isFiniteNumber(override?.fontSize)
+  // Overrides are stored in the reference 1080×1350 coordinate system so the
+  // same slide can switch between vertical and square without losing positions.
+  const refX = isFiniteNumber(override?.x) ? clampLayerX(override!.x!, def.width) : def.x;
+  const refY = isFiniteNumber(override?.y) ? clampLayerY(override!.y!) : def.y;
+  const refFontSize = isFiniteNumber(override?.fontSize)
     ? clampFontSize(override!.fontSize!)
     : def.fontSize;
   const align: TextLayerAlign =
@@ -632,19 +648,21 @@ function resolveLayer(def: LayerDefault, rawOverride: TextLayerOverride | undefi
       : def.text;
 
   const defaultX = roundTo(def.x, 1);
-  const defaultY = roundTo(def.y, 1);
-  const defaultFontSize = roundTo(def.fontSize, 1);
+  const defaultY = roundTo(def.y * ratio, 1);
+  const defaultFontSize = roundTo(def.fontSize * ratio, 1);
   const defaultLineHeight = roundTo(def.lineHeight, 2);
-  const roundedX = roundTo(x, 1);
-  const roundedY = roundTo(y, 1);
-  const roundedFontSize = roundTo(fontSize, 1);
+  const roundedX = roundTo(refX, 1);
+  const roundedRefY = roundTo(refY, 1);
+  const roundedRefFontSize = roundTo(refFontSize, 1);
+  const roundedY = roundTo(refY * ratio, 1);
+  const roundedFontSize = roundTo(refFontSize * ratio, 1);
   const roundedLineHeight = roundTo(lineHeight, 2);
 
   const textOverridden = textEditable && text !== def.text;
   const geometryOverridden =
     Math.abs(roundedX - def.x) > 0.05 ||
-    Math.abs(roundedY - def.y) > 0.05 ||
-    Math.abs(roundedFontSize - def.fontSize) > 0.05 ||
+    Math.abs(roundedRefY - def.y) > 0.05 ||
+    Math.abs(roundedRefFontSize - def.fontSize) > 0.05 ||
     align !== def.align ||
     Math.abs(roundedLineHeight - def.lineHeight) > 0.005;
 
@@ -669,6 +687,12 @@ function resolveLayer(def: LayerDefault, rawOverride: TextLayerOverride | undefi
     overridden: geometryOverridden || textOverridden,
     textOverridden,
     geometryOverridden,
+    refX: roundedX,
+    refY: roundedRefY,
+    refFontSize: roundedRefFontSize,
+    refDefaultX: def.x,
+    refDefaultY: def.y,
+    refDefaultFontSize: def.fontSize,
   };
 }
 
@@ -683,10 +707,11 @@ export function resolveSlideTextLayers(
   projectName?: string,
 ): ResolvedTextLayer[] {
   const overrides = slide.textOverrides ?? {};
+  const format = canvasFormatOf(settings);
   return [
     ...templateLayers(slide, settings),
     ...chromeLayers(settings, projectName),
-  ].map((def) => resolveLayer(def, overrides[def.id]));
+  ].map((def) => resolveLayer(def, overrides[def.id], format));
 }
 
 export function findTextLayer(
@@ -706,20 +731,32 @@ interface LayerValues {
   lineHeight: number;
 }
 
-function writeResolvedLayer(slide: Slide, layer: ResolvedTextLayer, values: LayerValues): Slide {
+function writeResolvedLayer(
+  slide: Slide,
+  layer: ResolvedTextLayer,
+  values: LayerValues,
+  format: CanvasFormat,
+): Slide {
+  const { ratio, height } = canvasMetrics(format);
   const x = roundTo(clampLayerX(values.x, layer.width), 1);
-  const y = roundTo(clampLayerY(values.y), 1);
+  const y = roundTo(clampLayerY(values.y, height), 1);
   const fontSize = clampFontSize(values.fontSize);
   const lineHeight = clampLineHeight(values.lineHeight);
   const align = values.align;
   const text = layer.textEditable ? sanitizeLayerText(values.text) : layer.defaultText;
 
+  // Overrides live in the reference 1080×1350 coordinate system so switching
+  // between square and vertical keeps the same relative text position.
+  const refX = roundTo(x, 1);
+  const refY = roundTo(ratio > 0 ? y / ratio : y, 1);
+  const refFontSize = roundTo(ratio > 0 ? fontSize / ratio : fontSize, 1);
+
   // Sparse override: only store what actually differs from the template
   // defaults, so untouched geometry keeps auto-fitting when copy changes.
   const override: TextLayerOverride = {};
-  if (Math.abs(x - layer.defaultX) > 0.05) override.x = x;
-  if (Math.abs(y - layer.defaultY) > 0.05) override.y = y;
-  if (Math.abs(fontSize - layer.defaultFontSize) > 0.05) override.fontSize = fontSize;
+  if (Math.abs(refX - layer.refDefaultX) > 0.05) override.x = refX;
+  if (Math.abs(refY - layer.refDefaultY) > 0.05) override.y = refY;
+  if (Math.abs(refFontSize - layer.refDefaultFontSize) > 0.05) override.fontSize = refFontSize;
   if (align !== layer.defaultAlign) override.align = align;
   if (Math.abs(lineHeight - layer.defaultLineHeight) > 0.005) override.lineHeight = lineHeight;
   if (layer.textEditable && text !== layer.defaultText) override.text = text;
@@ -747,6 +784,8 @@ export function patchSlideTextLayer(
   const layer = findTextLayer(resolveSlideTextLayers(slide, settings, projectName), layerId);
   if (!layer) return slide;
 
+  const format = canvasFormatOf(settings);
+  const { height } = canvasMetrics(format);
   const values: LayerValues = {
     text: layer.text,
     x: layer.x,
@@ -757,7 +796,7 @@ export function patchSlideTextLayer(
   };
 
   if (isFiniteNumber(patch.x)) values.x = clampLayerX(patch.x, layer.width);
-  if (isFiniteNumber(patch.y)) values.y = clampLayerY(patch.y);
+  if (isFiniteNumber(patch.y)) values.y = clampLayerY(patch.y, height);
   if (isFiniteNumber(patch.fontSize)) values.fontSize = clampFontSize(patch.fontSize);
   if (isFiniteNumber(patch.lineHeight)) values.lineHeight = clampLineHeight(patch.lineHeight);
   if (patch.align === 'left' || patch.align === 'center' || patch.align === 'right') {
@@ -767,7 +806,7 @@ export function patchSlideTextLayer(
     values.text = sanitizeLayerText(patch.text);
   }
 
-  return writeResolvedLayer(slide, layer, values);
+  return writeResolvedLayer(slide, layer, values, format);
 }
 
 function mirrorLayerTextToFields(slide: Slide, layerId: string, text: string): Slide {
@@ -869,5 +908,5 @@ export function resetSlideTextLayerGeometry(
     fontSize: layer.defaultFontSize,
     align: layer.defaultAlign,
     lineHeight: layer.defaultLineHeight,
-  });
+  }, canvasFormatOf(settings));
 }

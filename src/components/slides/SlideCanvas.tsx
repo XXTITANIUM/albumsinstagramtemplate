@@ -1,8 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useFontsReady } from '../../hooks/useFontsReady';
+import { canvasMetricsOf } from '../../lib/canvas';
 import { resolveSlideTextLayers } from '../../lib/textLayers';
 import { bodyFontStack } from '../../lib/typography';
-import { CANVAS_HEIGHT, CANVAS_WIDTH, type ProjectSettings, type Slide } from '../../types/project';
+import type { ProjectSettings, Slide } from '../../types/project';
 import { CoverSlide } from './CoverSlide';
 import { EditorialSlide } from './EditorialSlide';
 import { FeaturedSlide } from './FeaturedSlide';
@@ -68,6 +69,7 @@ export function SlideCanvas({
     [slide, settings, projectName],
   );
   const editingEnabled = Boolean(interactive && textEditing);
+  const metrics = canvasMetricsOf(settings);
   const videoSound = Boolean(allowVideoSound && slide.videoSound);
   const videoVolume = slide.videoVolume ?? 1;
 
@@ -144,11 +146,13 @@ export function SlideCanvas({
     <SlideTextEditingContext.Provider value={editingValue}>
       <div
         data-slide-canvas={slide.type}
+        data-slide-format={metrics.format}
+        data-slide-height={metrics.height}
         data-text-editing={editingEnabled ? 'true' : undefined}
         className="relative select-none overflow-hidden text-white"
         style={{
-          width: CANVAS_WIDTH,
-          height: CANVAS_HEIGHT,
+          width: metrics.width,
+          height: metrics.height,
           maxWidth: '100%',
           backgroundColor: '#090A10',
           fontFamily: bodyFontStack(settings.bodyFont),
@@ -178,7 +182,7 @@ export function SlideCanvas({
               left: snapGuides.x - 1,
               top: 0,
               width: 2,
-              height: CANVAS_HEIGHT,
+              height: metrics.height,
               zIndex: 90,
               pointerEvents: 'none',
               background: '#38BDF8',
@@ -194,7 +198,7 @@ export function SlideCanvas({
               position: 'absolute',
               left: 0,
               top: snapGuides.y - 1,
-              width: CANVAS_WIDTH,
+              width: metrics.width,
               height: 2,
               zIndex: 90,
               pointerEvents: 'none',

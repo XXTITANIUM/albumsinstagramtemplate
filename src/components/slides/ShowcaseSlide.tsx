@@ -1,3 +1,4 @@
+import { canvasMetricsOf } from '../../lib/canvas';
 import { SHOWCASE_LAYOUT, findTextLayer, type ResolvedTextLayer } from '../../lib/textLayers';
 import { withAlpha } from '../../lib/style';
 import { bodyFontStack } from '../../lib/typography';
@@ -32,6 +33,10 @@ export function ShowcaseSlide({
   const backdropImage = slide.backgroundImage?.trim() || coverImage;
   const titleLayer = findTextLayer(layers, 'title');
   const artistLayer = findTextLayer(layers, 'artist');
+  const metrics = canvasMetricsOf(settings);
+  const coverSize = Math.round(SHOWCASE_LAYOUT.coverSize * metrics.ratio);
+  const coverTop = Math.round(SHOWCASE_LAYOUT.coverTop * metrics.ratio);
+  const coverLeft = (metrics.width - coverSize) / 2;
 
   return (
     <>
@@ -45,6 +50,7 @@ export function ShowcaseSlide({
         scale={1.34}
         videoSound={videoSound}
         videoVolume={videoVolume}
+        videoEdit={slide.videoEdit}
       />
 
       {/* Darkening wash keeps the backdrop moody and the foreground cover crisp */}
@@ -66,10 +72,10 @@ export function ShowcaseSlide({
       <div
         className="absolute z-10 overflow-hidden"
         style={{
-          left: SHOWCASE_LAYOUT.coverLeft,
-          top: SHOWCASE_LAYOUT.coverTop,
-          width: SHOWCASE_LAYOUT.coverSize,
-          height: SHOWCASE_LAYOUT.coverSize,
+          left: coverLeft,
+          top: coverTop,
+          width: coverSize,
+          height: coverSize,
           borderRadius: 10,
           backgroundColor: '#11131C',
           boxShadow: '0 54px 100px -26px rgba(0,0,0,0.86), 0 26px 50px rgba(0,0,0,0.55)',

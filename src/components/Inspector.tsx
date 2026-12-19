@@ -12,8 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
+import { canvasMetrics } from '../lib/canvas';
 import { createTop5Item } from '../lib/factories';
-import { isVideoSrc } from '../lib/media';
 import { TEMPLATE_INFO } from '../lib/style';
 import {
   TEXT_LAYER_LIMITS,
@@ -25,9 +25,9 @@ import {
 } from '../lib/textLayers';
 import { cn, padIndex } from '../lib/utils';
 import {
-  CANVAS_HEIGHT,
   CANVAS_WIDTH,
   HYPE_LEVELS,
+  type CanvasFormat,
   type CoverSlide,
   type EditorialSlide,
   type FeaturedSlide,
@@ -38,6 +38,7 @@ import {
   type Top5Item,
   type Top5Slide,
 } from '../types/project';
+import { VideoEditPanel } from './VideoEditPanel';
 import { ImageDropzone } from './ui/ImageDropzone';
 import {
   Field,
@@ -57,6 +58,7 @@ interface InspectorProps {
   selectedLayerId: string | null;
   index: number;
   total: number;
+  canvasFormat: CanvasFormat;
   onChange: (next: Slide) => void;
   onPatchTextLayer: (layerId: string, patch: TextLayerPatch) => void;
   onResetTextLayer: (layerId: string) => void;
@@ -125,37 +127,6 @@ function WatermarkControl({ value, defaultValue, label, description, onChange }:
   );
 }
 
-interface VideoSoundControlProps {
-  sound: boolean;
-  volume: number;
-  onChange: (patch: { videoSound?: boolean; videoVolume?: number }) => void;
-}
-
-/** Per-slide audio controls shown when the backdrop field holds a video. */
-function VideoSoundControl({ sound, volume, onChange }: VideoSoundControlProps) {
-  return (
-    <div className="space-y-4 rounded-xl border border-white/[0.07] bg-white/[0.022] p-3.5">
-      <Toggle
-        checked={sound}
-        label="Play video with sound"
-        description="Unmutes this slide's looping video in the live workspace preview and in MP4 exports. Thumbnails, template previews and PNG exports stay silent."
-        onChange={(videoSound) => onChange({ videoSound })}
-      />
-      {sound ? (
-        <RangeField
-          label="Video volume"
-          value={volume}
-          min={0}
-          max={1}
-          step={0.05}
-          display={`${Math.round(volume * 100)}%`}
-          onChange={(next) => onChange({ videoVolume: Math.round(next * 100) / 100 })}
-        />
-      ) : null}
-    </div>
-  );
-}
-
 function hintText(text: string) {
   return <p className="text-[11px] leading-relaxed text-slate-500">{text}</p>;
 }
@@ -187,12 +158,19 @@ const ALIGN_OPTIONS: Array<{
 
 interface SelectedTextPanelProps {
   layer: ResolvedTextLayer;
+  canvasHeight: number;
   onPatch: (patch: TextLayerPatch) => void;
   onReset: () => void;
   onClose: () => void;
 }
 
-function SelectedTextPanel({ layer, onPatch, onReset, onClose }: SelectedTextPanelProps) {
+function SelectedTextPanel({
+  layer,
+  canvasHeight,
+  onPatch,
+  onReset,
+  onClose,
+}: SelectedTextPanelProps) {
   const minX = -layer.width + 60;
   const maxX = CANVAS_WIDTH - 60;
   const lineCount = Math.max(1, Math.min(4, layer.text.split(/\r?\n/).length));
@@ -277,7 +255,7 @@ function SelectedTextPanel({ layer, onPatch, onReset, onClose }: SelectedTextPan
             ariaLabel="Y position"
             value={layer.y}
             min={TEXT_LAYER_LIMITS.minY}
-            max={CANVAS_HEIGHT - 24}
+            max={canvasHeight - 24}
             step={1}
             decimals={1}
             unit="px"
@@ -348,11 +326,13 @@ function SelectedTextPanel({ layer, onPatch, onReset, onClose }: SelectedTextPan
 function CoverEditor({
   slide,
   layers,
+  dimensions,
   onChange,
   onError,
 }: {
   slide: CoverSlide;
   layers: ResolvedTextLayer[];
+  dimensions: string;
   onChange: (next: Slide) => void;
   onError: (message: string) => void;
 }) {
@@ -378,7 +358,7 @@ function CoverEditor({
             }
           />
         </Field>
-        {hintText('Extra or longer rows shrink automatically so the headline always fits the 1080 × 1350 canvas.')}
+        {hintText(`Extra or longer rows shrink automatically so the headline always fits the ${dimensions} canvas.`)}
       </InspectorSection>
 
       <InspectorSection title="Background">
@@ -391,13 +371,7 @@ function CoverEditor({
           onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
           onError={onError}
         />
-        {isVideoSrc(slide.backgroundImage) ? (
-          <VideoSoundControl
-            sound={Boolean(slide.videoSound)}
-            volume={slide.videoVolume ?? 1}
-            onChange={(patch) => onChange({ ...slide, ...patch })}
-          />
-        ) : null}
+        <VideoEditPanel slide={slide} onChange={onChange} onError={onError} />
         {slide.backgroundImage ? (
           <RangeField
             label="Backdrop opacity"
@@ -478,13 +452,7 @@ function ShowcaseEditor({
           onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
           onError={onError}
         />
-        {isVideoSrc(slide.backgroundImage) ? (
-          <VideoSoundControl
-            sound={Boolean(slide.videoSound)}
-            volume={slide.videoVolume ?? 1}
-            onChange={(patch) => onChange({ ...slide, ...patch })}
-          />
-        ) : null}
+        <VideoEditPanel slide={slide} onChange={onChange} onError={onError} />
         <WatermarkControl
           value={slide.watermarkOpacity ?? 0.16}
           defaultValue={0.16}
@@ -520,13 +488,7 @@ function EditorialEditor({
           onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
           onError={onError}
         />
-        {isVideoSrc(slide.backgroundImage) ? (
-          <VideoSoundControl
-            sound={Boolean(slide.videoSound)}
-            volume={slide.videoVolume ?? 1}
-            onChange={(patch) => onChange({ ...slide, ...patch })}
-          />
-        ) : null}
+        <VideoEditPanel slide={slide} onChange={onChange} onError={onError} />
       </InspectorSection>
 
       <InspectorSection title="Story">
@@ -595,13 +557,7 @@ function FeaturedEditor({
           onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
           onError={onError}
         />
-        {isVideoSrc(slide.backgroundImage) ? (
-          <VideoSoundControl
-            sound={Boolean(slide.videoSound)}
-            volume={slide.videoVolume ?? 1}
-            onChange={(patch) => onChange({ ...slide, ...patch })}
-          />
-        ) : null}
+        <VideoEditPanel slide={slide} onChange={onChange} onError={onError} />
         <ImageDropzone
           title={slide.coverImage ? 'Replace cover thumbnail' : 'Drop the cover thumbnail'}
           description="Shown bottom-left with a thin white border"
@@ -774,13 +730,7 @@ function Top5Editor({
           onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
           onError={onError}
         />
-        {isVideoSrc(slide.backgroundImage) ? (
-          <VideoSoundControl
-            sound={Boolean(slide.videoSound)}
-            volume={slide.videoVolume ?? 1}
-            onChange={(patch) => onChange({ ...slide, ...patch })}
-          />
-        ) : null}
+        <VideoEditPanel slide={slide} onChange={onChange} onError={onError} />
         <WatermarkControl
           value={slide.watermarkOpacity ?? 0.12}
           defaultValue={0.12}
@@ -967,6 +917,7 @@ export function Inspector({
   selectedLayerId,
   index,
   total,
+  canvasFormat,
   onChange,
   onPatchTextLayer,
   onResetTextLayer,
@@ -976,11 +927,20 @@ export function Inspector({
   if (!slide) return null;
   const info = TEMPLATE_INFO[slide.type];
   const selectedLayer = findTextLayer(layers, selectedLayerId);
+  const metrics = canvasMetrics(canvasFormat);
 
   let editor: ReactNode;
   switch (slide.type) {
     case 'cover':
-      editor = <CoverEditor slide={slide} layers={layers} onChange={onChange} onError={onError} />;
+      editor = (
+        <CoverEditor
+          slide={slide}
+          layers={layers}
+          dimensions={metrics.preset.dimensions}
+          onChange={onChange}
+          onError={onError}
+        />
+      );
       break;
     case 'showcase':
       editor = <ShowcaseEditor slide={slide} layers={layers} onChange={onChange} onError={onError} />;
@@ -1040,6 +1000,7 @@ export function Inspector({
           <SelectedTextPanel
             key={`${slide.id}:${selectedLayer.id}`}
             layer={selectedLayer}
+            canvasHeight={metrics.height}
             onPatch={(patch) => onPatchTextLayer(selectedLayer.id, patch)}
             onReset={() => onResetTextLayer(selectedLayer.id)}
             onClose={() => onSelectTextLayer(null)}

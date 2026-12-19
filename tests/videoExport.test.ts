@@ -4,11 +4,21 @@ import {
   MP4_DURATION_MS,
   MP4_FPS,
   MP4_VIDEO_BITS_PER_SECOND,
+  WEBM_AUDIO_BITS_PER_SECOND,
+  WEBM_VIDEO_BITS_PER_SECOND,
+  carouselFileName,
   mp4AudioSettings,
   parseCssMatrix,
   pickMp4MimeType,
+  pickVideoMimeType,
+  pickWebmMimeType,
   resolveTransformOrigin,
   slideMp4FileName,
+  slideVideoExportName,
+  slideVideoFileName,
+  slideWebmFileName,
+  videoFormatLabel,
+  videoMimeType,
 } from '../src/lib/videoExport';
 
 describe('MP4 export naming and constants', () => {
@@ -18,11 +28,40 @@ describe('MP4 export naming and constants', () => {
     expect(slideMp4FileName(99)).toBe('slide-100.mp4');
   });
 
+  it('names sequential MP4 and WebM slide videos plus carousel videos', () => {
+    expect(slideVideoFileName(0)).toBe('slide-01.mp4');
+    expect(slideVideoFileName(0, 'webm')).toBe('slide-01.webm');
+    expect(slideWebmFileName(9)).toBe('slide-10.webm');
+    expect(slideVideoExportName(3, 'mp4')).toBe('slide-04.mp4');
+    expect(slideVideoExportName(3, 'webm')).toBe('slide-04.webm');
+    expect(carouselFileName()).toBe('carousel.mp4');
+    expect(carouselFileName('webm')).toBe('carousel.webm');
+    expect(videoFormatLabel('mp4')).toBe('MP4');
+    expect(videoFormatLabel('webm')).toBe('WebM');
+  });
+
   it('exports 5 seconds at 30 fps in 1080×1350 video', () => {
     expect(MP4_FPS).toBe(30);
     expect(MP4_DURATION_MS).toBe(5000);
     expect(MP4_VIDEO_BITS_PER_SECOND).toBeGreaterThanOrEqual(4_000_000);
     expect(MP4_AUDIO_BITS_PER_SECOND).toBeGreaterThan(0);
+    expect(WEBM_VIDEO_BITS_PER_SECOND).toBeGreaterThanOrEqual(4_000_000);
+    expect(WEBM_AUDIO_BITS_PER_SECOND).toBeGreaterThan(0);
+  });
+});
+
+describe('pickWebmMimeType and video format helpers', () => {
+  it('prefers VP9 + Opus WebM and falls back through supported candidates', () => {
+    expect(pickWebmMimeType(() => true)).toBe('video/webm;codecs=vp9,opus');
+    expect(pickWebmMimeType((mime) => mime === 'video/webm')).toBe('video/webm');
+    expect(pickWebmMimeType(() => false)).toBeNull();
+    expect(pickVideoMimeType('mp4', () => true)).toBe(
+      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    );
+    expect(pickVideoMimeType('webm', () => true)).toBe('video/webm;codecs=vp9,opus');
+    expect(pickVideoMimeType('webm', () => false)).toBeNull();
+    expect(videoMimeType('mp4')).toBe('video/mp4');
+    expect(videoMimeType('webm')).toBe('video/webm');
   });
 });
 

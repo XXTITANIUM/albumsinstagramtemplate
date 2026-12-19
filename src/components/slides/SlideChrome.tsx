@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { canvasMetricsOf } from '../../lib/canvas';
 import { CHROME_LAYOUT, findTextLayer, type ResolvedTextLayer } from '../../lib/textLayers';
 import {
   bodyFontStack,
@@ -21,9 +22,9 @@ interface SlideChromeProps {
   onNavigate?: (index: number) => void;
 }
 
-function VinylMark({ color }: { color: string }) {
+function VinylMark({ color, size = 52 }: { color: string; size?: number }) {
   return (
-    <svg width="52" height="52" viewBox="0 0 50 50" fill="none" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 50 50" fill="none" aria-hidden="true">
       <circle cx="25" cy="25" r="21" stroke={color} strokeWidth="5.5" />
       <circle cx="25" cy="25" r="11.5" fill={color} />
       <circle cx="25" cy="25" r="4.8" fill="#0A0B10" />
@@ -114,6 +115,9 @@ export function SlideChrome({
   const bodyFont = bodyFontStack(settings.bodyFont);
   const headlineFont = headlineFontStack(settings.headlineFont);
   const headlineWeight = headlineFontWeight(settings.headlineFont);
+  const metrics = canvasMetricsOf(settings);
+  const brandMarkTop = Math.round(CHROME_LAYOUT.brandMarkTop * metrics.ratio);
+  const brandMarkSize = Math.round(CHROME_LAYOUT.brandMarkSize * metrics.ratio);
   const safeTotal = Math.max(1, total);
   const safeIndex = Math.min(Math.max(0, index), safeTotal - 1);
 
@@ -138,9 +142,9 @@ export function SlideChrome({
         style={{
           position: 'absolute',
           left: CHROME_LAYOUT.brandMarkLeft,
-          top: CHROME_LAYOUT.brandMarkTop,
-          width: CHROME_LAYOUT.brandMarkSize,
-          height: CHROME_LAYOUT.brandMarkSize,
+          top: brandMarkTop,
+          width: brandMarkSize,
+          height: brandMarkSize,
           zIndex: 45,
           display: 'flex',
           alignItems: 'center',
@@ -149,7 +153,7 @@ export function SlideChrome({
           filter: 'drop-shadow(0 2px 16px rgba(0, 0, 0, 0.45))',
         }}
       >
-        <VinylMark color={accent} />
+        <VinylMark color={accent} size={brandMarkSize} />
       </div>
 
       {brandLayer ? (
@@ -216,7 +220,7 @@ export function SlideChrome({
             position: 'absolute',
             left: 96,
             right: 96,
-            bottom: 36,
+            bottom: Math.round(36 * metrics.ratio),
             zIndex: 60,
             display: 'flex',
             flexWrap: 'wrap',

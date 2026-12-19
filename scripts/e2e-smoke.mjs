@@ -225,12 +225,20 @@ function readPngInfo(filePath) {
   };
 }
 
-function assertPng1080x1350(filePath) {
+function assertPngSize(filePath, width, height) {
   const info = readPngInfo(filePath);
-  assert.equal(info.width, 1080, `${path.basename(filePath)} width`);
-  assert.equal(info.height, 1350, `${path.basename(filePath)} height`);
+  assert.equal(info.width, width, `${path.basename(filePath)} width`);
+  assert.equal(info.height, height, `${path.basename(filePath)} height`);
   assert.equal(info.bitDepth, 8, `${path.basename(filePath)} bit depth`);
   return info;
+}
+
+function assertPng1080x1350(filePath) {
+  return assertPngSize(filePath, 1080, 1350);
+}
+
+function assertPng1080x1080(filePath) {
+  return assertPngSize(filePath, 1080, 1080);
 }
 
 function collectBoxes(buffer, start, end) {
@@ -309,102 +317,196 @@ function inspectMp4(filePath) {
   };
 }
 
-/** Decode an exported MP4 inside Chromium to verify video frames, motion and AAC audio. */
-async function probeMp4Playback(page, filePath) {
+/** Assert a WebM container was written by the MediaRecorder pipeline. */
+function inspectWebm(filePath) {
+  assert.ok(fs.existsSync(filePath), `Expected WebM at ${filePath}`);
+  const buffer = fs.readFileSync(filePath);
+  assert.ok(buffer.length > 5_000, `${path.basename(filePath)} is suspiciously small (${buffer.length} bytes)`);
+  assert.equal(
+    buffer.subarray(0, 4).toString('hex'),
+    '1a45dfa3',
+    `${filePath} is not an EBML/WebM container`,
+  );
+  assert.ok(buffer.includes(Buffer.from('webm')), `${filePath} does not declare the webm DocType`);
+  return { bytes: buffer.length, hasVideo: buffer.includes(Buffer.from('V_VP')) };
+}
+
+/** Write a short looping WAV tone used to test custom audio uploads. */
+function writeToneWav(filePath, seconds = 1.2, frequency = 523.25, sampleRate = 44_100) {
+  const samples = Math.floor(seconds * sampleRate);
+  const dataSize = samples * 2;
+  const buffer = Buffer.alloc(44 + dataSize);
+  buffer.write('RIFF', 0);
+  buffer.writeUInt32LE(36 + dataSize, 4);
+  buffer.write('WAVE', 8);
+  buffer.write('fmt ', 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(sampleRate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write('data', 36);
+  buffer.writeUInt32LE(dataSize, 40);
+  for (let index = 0; index < samples; index += 1) {
+    const value = Math.sin((2 * Math.PI * frequency * index) / sampleRate);
+    buffer.writeInt16LE(Math.round(value * 0.35 * 32767), 44 + index * 2);
+  }
+  fs.writeFileSync(filePath, buffer);
+}
+
+/** Decode an exported MP4/WebM inside Chromium to verify video frames, motion and audio. */
+async function probeVideoPlayback(page, filePath, format = 'mp4', sampleTimes = [0.3, 1.6]) {
   const base64 = fs.readFileSync(filePath).toString('base64');
-  return page.evaluate(async (data) => {
-    const binary = atob(data);
-    const bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-    const blob = new Blob([bytes], { type: 'video/mp4' });
-    const url = URL.createObjectURL(blob);
-    const video = document.createElement('video');
-    video.muted = true;
-    video.playsInline = true;
-    video.preload = 'auto';
-    video.src = url;
-    try {
-      await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('Exported MP4 load timed out')), 15_000);
-        video.onloadeddata = () => {
-          clearTimeout(timer);
-          resolve();
-        };
-        video.onerror = () => {
-          clearTimeout(timer);
-          reject(new Error('Exported MP4 failed to load in Chromium'));
-        };
-      });
-      const sampleFrame = async (time) => {
-        video.currentTime = time;
-        await new Promise((resolve) => {
+  const mime = format === 'webm' ? 'video/webm' : 'video/mp4';
+  const label = format === 'webm' ? 'WebM' : 'MP4';
+  return page.evaluate(
+    async ({ data, mimeType, formatLabel, times }) => {
+      const binary = atob(data);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+      const blob = new Blob([bytes], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const video = document.createElement('video');
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'auto';
+      video.src = url;
+      try {
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error(`Exported ${formatLabel} load timed out`)),
+            15_000,
+          );
+          video.onloadeddata = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+          video.onerror = () => {
+            clearTimeout(timer);
+            reject(new Error(`Exported ${formatLabel} failed to load in Chromium`));
+          };
+        });
+        let duration = await new Promise((resolve) => {
+          if (Number.isFinite(video.duration) && video.duration > 0) {
+            resolve(video.duration);
+            return;
+          }
           let settled = false;
           const finish = () => {
             if (settled) return;
             settled = true;
-            resolve();
+            clearTimeout(timer);
+            video.removeEventListener('durationchange', onChange);
+            resolve(video.duration);
           };
-          video.onseeked = finish;
-          setTimeout(finish, 2000);
+          const onChange = () => {
+            if (Number.isFinite(video.duration) && video.duration > 0) finish();
+          };
+          const timer = setTimeout(finish, 3000);
+          video.addEventListener('durationchange', onChange);
+          try {
+            video.currentTime = 1e101;
+          } catch {
+            finish();
+          }
         });
-        const canvas = document.createElement('canvas');
-        canvas.width = 216;
-        canvas.height = 270;
-        const context = canvas.getContext('2d');
-        context.drawImage(video, 0, 0, 216, 270);
-        const pixels = context.getImageData(0, 0, 216, 270).data;
-        let colored = 0;
-        let bright = 0;
-        let sum = 0;
-        for (let index = 0; index < pixels.length; index += 4) {
-          const r = pixels[index];
-          const g = pixels[index + 1];
-          const b = pixels[index + 2];
-          if (Math.max(r, g, b) - Math.min(r, g, b) > 12) colored += 1;
-          if (r > 190 && g > 190 && b > 190) bright += 1;
-          sum += r + g + b;
+        if (!Number.isFinite(duration) || duration <= 0) {
+          // MediaRecorder WebM often omits the duration header; Chromium exposes
+          // the recorded range through the seekable range after the seek above.
+          try {
+            if (video.seekable.length > 0) {
+              duration = video.seekable.end(video.seekable.length - 1);
+            }
+          } catch {
+            // Keep the reported duration.
+          }
         }
-        return { colored, bright, sum };
-      };
-      const frameA = await sampleFrame(0.3);
-      const frameB = await sampleFrame(1.6);
-      let audio;
-      try {
-        const buffer = await blob.arrayBuffer();
-        const audioContext = new OfflineAudioContext(1, 44_100, 44_100);
-        const decoded = await audioContext.decodeAudioData(buffer.slice(0));
-        const channel = decoded.getChannelData(0);
-        let peak = 0;
-        let energy = 0;
-        for (let index = 0; index < channel.length; index += 1) {
-          const value = channel[index];
-          if (Math.abs(value) > peak) peak = Math.abs(value);
-          energy += value * value;
-        }
-        audio = {
-          duration: decoded.duration,
-          channels: decoded.numberOfChannels,
-          sampleRate: decoded.sampleRate,
-          peak,
-          rms: Math.sqrt(energy / channel.length),
+        const sampleFrame = async (time) => {
+          const target = Number.isFinite(duration) && duration > 0 ? Math.min(time, duration - 0.05) : time;
+          video.currentTime = Math.max(0, target);
+          await new Promise((resolve) => {
+            let settled = false;
+            const finish = () => {
+              if (settled) return;
+              settled = true;
+              resolve();
+            };
+            video.onseeked = finish;
+            setTimeout(finish, 2000);
+          });
+          const canvas = document.createElement('canvas');
+          canvas.width = 216;
+          canvas.height = 270;
+          const context = canvas.getContext('2d');
+          context.drawImage(video, 0, 0, 216, 270);
+          const pixels = context.getImageData(0, 0, 216, 270).data;
+          let colored = 0;
+          let bright = 0;
+          let sum = 0;
+          for (let index = 0; index < pixels.length; index += 4) {
+            const r = pixels[index];
+            const g = pixels[index + 1];
+            const b = pixels[index + 2];
+            if (Math.max(r, g, b) - Math.min(r, g, b) > 12) colored += 1;
+            if (r > 190 && g > 190 && b > 190) bright += 1;
+            sum += r + g + b;
+          }
+          return { colored, bright, sum };
         };
-      } catch (error) {
-        audio = { error: String(error) };
+        const frameA = await sampleFrame(times[0]);
+        const frameB = await sampleFrame(times[1] ?? times[0]);
+        let audio;
+        try {
+          const buffer = await blob.arrayBuffer();
+          const audioContext = new OfflineAudioContext(1, 44_100, 44_100);
+          const decoded = await audioContext.decodeAudioData(buffer.slice(0));
+          const channel = decoded.getChannelData(0);
+          let peak = 0;
+          let energy = 0;
+          for (let index = 0; index < channel.length; index += 1) {
+            const value = channel[index];
+            if (Math.abs(value) > peak) peak = Math.abs(value);
+            energy += value * value;
+          }
+          const tailStart = Math.max(0, channel.length - Math.floor(decoded.sampleRate * 0.25));
+          let tailEnergy = 0;
+          for (let index = tailStart; index < channel.length; index += 1) {
+            const value = channel[index];
+            tailEnergy += value * value;
+          }
+          audio = {
+            duration: decoded.duration,
+            channels: decoded.numberOfChannels,
+            sampleRate: decoded.sampleRate,
+            peak,
+            rms: Math.sqrt(energy / channel.length),
+            tailRms: Math.sqrt(tailEnergy / Math.max(1, channel.length - tailStart)),
+          };
+        } catch (error) {
+          audio = { error: String(error) };
+        }
+        return {
+          duration,
+          width: video.videoWidth,
+          height: video.videoHeight,
+          frameA,
+          frameB,
+          audio,
+        };
+      } finally {
+        video.removeAttribute('src');
+        video.load();
+        URL.revokeObjectURL(url);
       }
-      return {
-        duration: video.duration,
-        width: video.videoWidth,
-        height: video.videoHeight,
-        frameA,
-        frameB,
-        audio,
-      };
-    } finally {
-      video.removeAttribute('src');
-      video.load();
-      URL.revokeObjectURL(url);
-    }
-  }, base64);
+    },
+    { data: base64, mimeType: mime, formatLabel: label, times: sampleTimes },
+  );
+}
+
+async function probeMp4Playback(page, filePath, sampleTimes = [0.3, 1.6]) {
+  return probeVideoPlayback(page, filePath, 'mp4', sampleTimes);
 }
 
 /** Generate a short looping WebM with animated colour frames and a 440 Hz tone. */
@@ -541,6 +643,44 @@ try {
   assert.equal(await page.getByRole('button', { name: 'Export carousel' }).count(), 1);
   assert.equal(await page.getByRole('button', { name: 'Export MP4' }).count(), 1);
   assert.equal(await page.getByRole('button', { name: 'Export slide' }).count(), 1);
+  const toolbarLayout = await toolbar.evaluate((header) => {
+    const headerBox = header.getBoundingClientRect();
+    const controls = [
+      ...header.querySelectorAll('button, input, select'),
+    ]
+      .filter((element) => element.getClientRects().length > 0)
+      .map((element) => {
+        const box = element.getBoundingClientRect();
+        return {
+          label:
+            element.getAttribute('aria-label') ||
+            element.getAttribute('data-canvas-preset') ||
+            element.textContent?.trim().slice(0, 24) ||
+            element.tagName,
+          left: box.left,
+          right: box.right,
+          top: box.top,
+          bottom: box.bottom,
+        };
+      });
+    const overlaps = [];
+    for (let first = 0; first < controls.length; first += 1) {
+      for (let second = first + 1; second < controls.length; second += 1) {
+        const a = controls[first];
+        const b = controls[second];
+        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) {
+          overlaps.push(`${a.label} × ${b.label}`);
+        }
+      }
+    }
+    const clipped = controls
+      .filter((control) => control.left < headerBox.left - 1 || control.right > headerBox.right + 1)
+      .map((control) => control.label);
+    return { count: controls.length, overlaps, clipped };
+  });
+  assert.equal(toolbarLayout.count, 13, 'toolbar renders all controls');
+  assert.deepEqual(toolbarLayout.overlaps, [], 'toolbar controls do not overlap at the default window size');
+  assert.deepEqual(toolbarLayout.clipped, [], 'toolbar controls stay inside the header');
   await page.screenshot({ path: path.join(screenshotsDir, '01-initial-workspace.png') });
 
   console.log('2. Editing the Single Album showcase slide and its watermark toggle…');
@@ -639,6 +779,30 @@ try {
   const picker = page.getByRole('dialog', { name: 'Add a slide' });
   await picker.waitFor({ state: 'visible' });
   assert.equal(await picker.getByRole('radio').count(), 5);
+  const pickerStaticMarkup = await picker.evaluate((dialog) => {
+    const canvases = [...dialog.querySelectorAll('[data-slide-canvas]')];
+    return {
+      previews: canvases.length,
+      buttons: canvases.reduce((sum, canvas) => sum + canvas.querySelectorAll('button').length, 0),
+      outlines: canvases.reduce(
+        (sum, canvas) => sum + canvas.querySelectorAll('[data-text-selection-outline]').length,
+        0,
+      ),
+      handles: canvases.reduce(
+        (sum, canvas) => sum + canvas.querySelectorAll('[data-text-handle]').length,
+        0,
+      ),
+      guides: canvases.reduce(
+        (sum, canvas) => sum + canvas.querySelectorAll('[data-snap-guide]').length,
+        0,
+      ),
+    };
+  });
+  assert.deepEqual(
+    pickerStaticMarkup,
+    { previews: 5, buttons: 0, outlines: 0, handles: 0, guides: 0 },
+    'template gallery previews are static: no buttons, selection outlines, handles or guides',
+  );
   await page.screenshot({ path: path.join(screenshotsDir, '02-template-gallery.png') });
   await picker.getByRole('radio', { name: /Top 5 Ranking template/ }).click();
   await picker.getByRole('button', { name: 'Add Top 5 Ranking slide' }).click();
@@ -789,15 +953,44 @@ try {
             (span) => span.style.width === '14px' && span.style.borderRadius === '50%',
           ),
       );
+    const staticCounts = (roots) =>
+      roots.reduce(
+        (counts, root) => ({
+          buttons: counts.buttons + root.querySelectorAll('button').length,
+          outlines: counts.outlines + root.querySelectorAll('[data-text-selection-outline]').length,
+          handles: counts.handles + root.querySelectorAll('[data-text-handle]').length,
+          guides: counts.guides + root.querySelectorAll('[data-snap-guide]').length,
+          editing: counts.editing + root.querySelectorAll('[data-text-editing="true"]').length,
+        }),
+        { buttons: 0, outlines: 0, handles: 0, guides: 0, editing: 0 },
+      );
     return {
       exportArrows: [...document.querySelectorAll('[data-export-slide]')].some(hasArrow),
       exportDots: [...document.querySelectorAll('[data-export-slide]')].some(hasDots),
       previewArrows: hasArrow(document.querySelector('[data-preview-frame]')),
+      exportStatic: staticCounts([...document.querySelectorAll('[data-export-slide]')]),
+      exportSlides: document.querySelectorAll('[data-export-slide]').length,
+      thumbnailStatic: staticCounts([
+        ...document.querySelectorAll('[data-slide-card] [data-slide-canvas]'),
+      ]),
+      thumbnails: document.querySelectorAll('[data-slide-card] [data-slide-canvas]').length,
     };
   });
   assert.equal(exportNavigation.exportArrows, false, 'export stage omits navigation arrows');
   assert.equal(exportNavigation.exportDots, false, 'export stage omits pagination dots');
   assert.equal(exportNavigation.previewArrows, true, 'workspace preview keeps navigation arrows');
+  assert.equal(exportNavigation.exportSlides, 8, 'every slide is mounted on the export stage');
+  assert.deepEqual(
+    exportNavigation.exportStatic,
+    { buttons: 0, outlines: 0, handles: 0, guides: 0, editing: 0 },
+    'PNG/video export stage renders no buttons, selection outlines, handles or snap guides',
+  );
+  assert.equal(exportNavigation.thumbnails, 8, 'every slide is rendered as a sidebar thumbnail');
+  assert.deepEqual(
+    exportNavigation.thumbnailStatic,
+    { buttons: 0, outlines: 0, handles: 0, guides: 0, editing: 0 },
+    'sidebar thumbnails render static markup without controls or selection guides',
+  );
   await page.getByRole('button', { name: 'Export slide' }).click();
   await waitForToast(page, /Exported slide-02\.png \(1080 × 1350\)/);
   const single = assertPng1080x1350(path.join(outDir, 'slide-02.png'));
@@ -1123,7 +1316,171 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('[data-selected-text-panel]'));
 
-  console.log('13. Starting a blank project and restoring the demo from New project…');
+  console.log('13. Switching between Square 1080×1080 and Vertical 1080×1350 canvas presets…');
+  assert.equal(await previewCanvas(page).getAttribute('data-slide-format'), 'vertical');
+  const verticalLayout = await page.evaluate(() => {
+    const root = document.querySelector('[data-preview-frame] [data-slide-canvas]');
+    const layer = root?.querySelector('[data-text-layer="title"]');
+    const inner = layer?.firstElementChild;
+    return {
+      format: root?.getAttribute('data-slide-format'),
+      height: root?.getAttribute('data-slide-height'),
+      canvasWidth: root?.style.width,
+      canvasHeight: root?.style.height,
+      left: layer?.style.left,
+      top: layer?.style.top,
+      fontSize: inner?.style.fontSize,
+    };
+  });
+  assert.equal(verticalLayout.format, 'vertical');
+  assert.equal(verticalLayout.height, '1350');
+  assert.equal(verticalLayout.canvasWidth, '1080px');
+  assert.equal(verticalLayout.canvasHeight, '1350px');
+  assert.equal(verticalLayout.left, '90px');
+  assert.equal(verticalLayout.top, '1020px');
+  assert.equal(verticalLayout.fontSize, '54px');
+  const verticalFrameBox = await page.locator('[data-preview-frame]').boundingBox();
+  assert.ok(verticalFrameBox, 'preview frame is visible');
+  assert.ok(
+    Math.abs(verticalFrameBox.width / verticalFrameBox.height - 0.8) < 0.02,
+    `vertical preview frame is 4:5 (${verticalFrameBox.width}×${verticalFrameBox.height})`,
+  );
+
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'Square canvas 1080 × 1080' }).click();
+  await waitForToast(
+    page,
+    /Canvas set to Square 1080 × 1080\. Text and overlays keep their proportional positions\./,
+  );
+  assert.equal(
+    await page.getByRole('button', { name: 'Square canvas 1080 × 1080' }).getAttribute('aria-pressed'),
+    'true',
+    'square preset button reflects the active canvas format',
+  );
+  await page.waitForFunction(() => {
+    const preview = document.querySelector('[data-preview-frame] [data-slide-canvas]');
+    const exported = document.querySelector('[data-export-slide="1"] [data-slide-canvas]');
+    return (
+      preview?.getAttribute('data-slide-format') === 'square' &&
+      preview.getAttribute('data-slide-height') === '1080' &&
+      exported?.getAttribute('data-slide-format') === 'square' &&
+      exported.getAttribute('data-slide-height') === '1080'
+    );
+  });
+  const squareLayout = await page.evaluate(() => {
+    const root = document.querySelector('[data-preview-frame] [data-slide-canvas]');
+    const layer = root?.querySelector('[data-text-layer="title"]');
+    const inner = layer?.firstElementChild;
+    const exported = document.querySelector('[data-export-slide="1"] [data-slide-canvas]');
+    const exportedLayer = exported?.querySelector('[data-text-layer="title"]');
+    const exportedInner = exportedLayer?.firstElementChild;
+    return {
+      canvasWidth: root?.style.width,
+      canvasHeight: root?.style.height,
+      left: layer?.style.left,
+      top: layer?.style.top,
+      fontSize: inner?.style.fontSize,
+      exportWidth: exported?.style.width,
+      exportHeight: exported?.style.height,
+      exportedLeft: exportedLayer?.style.left,
+      exportedTop: exportedLayer?.style.top,
+      exportedFontSize: exportedInner?.style.fontSize,
+    };
+  });
+  assert.equal(squareLayout.canvasWidth, '1080px');
+  assert.equal(squareLayout.canvasHeight, '1080px');
+  assert.equal(squareLayout.exportWidth, '1080px');
+  assert.equal(squareLayout.exportHeight, '1080px');
+  assert.equal(squareLayout.left, verticalLayout.left, 'square keeps horizontal text position');
+  assert.equal(squareLayout.top, '816px', 'square scales vertical text position proportionally by 0.8');
+  assert.equal(squareLayout.fontSize, '43.2px', 'square scales font size proportionally by 0.8');
+  assert.deepEqual(
+    [squareLayout.exportedLeft, squareLayout.exportedTop, squareLayout.exportedFontSize],
+    [squareLayout.left, squareLayout.top, squareLayout.fontSize],
+    'export stage renders the square text geometry identically to the preview',
+  );
+  const squareFrameBox = await page.locator('[data-preview-frame]').boundingBox();
+  assert.ok(squareFrameBox, 'square preview frame is visible');
+  assert.ok(
+    Math.abs(squareFrameBox.width / squareFrameBox.height - 1) < 0.02,
+    `square preview frame is 1:1 (${squareFrameBox.width}×${squareFrameBox.height})`,
+  );
+  await page.screenshot({ path: path.join(screenshotsDir, '08-square-preset.png') });
+
+  // Square preset → 1080×1080 PNG, project JSON and static MP4.
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'Export slide' }).click();
+  await waitForToast(page, /Exported slide-02\.png \(1080 × 1080\)/, 30_000);
+  const squarePng = assertPng1080x1080(path.join(outDir, 'slide-02.png'));
+  console.log(`   square PNG: slide-02.png ${squarePng.width}×${squarePng.height}, ${squarePng.bytes} bytes`);
+
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'Copy project JSON' }).click();
+  await waitForToast(page, /Project JSON copied to the clipboard\./);
+  const squareProject = JSON.parse(await app.evaluate(({ clipboard }) => clipboard.readText()));
+  assert.equal(squareProject.settings.canvasFormat, 'square', 'square preset is serialised in project JSON');
+
+  await clearToasts(page);
+  await selectSlide(page, 0);
+  await page.getByRole('button', { name: 'Export MP4' }).click();
+  await waitForToast(page, /Exported slide-01\.mp4 \(1080 × 1080, 5s MP4\)/, 60_000);
+  const squareMp4 = inspectMp4(path.join(outDir, 'slide-01.mp4'));
+  assert.equal(squareMp4.video.width, 1080, 'square MP4 width');
+  assert.equal(squareMp4.video.height, 1080, 'square MP4 height');
+  assert.ok(Math.abs(squareMp4.durationSeconds - 5) <= 0.5, `square MP4 duration ${squareMp4.durationSeconds}s`);
+  const squarePlayback = await probeMp4Playback(page, path.join(outDir, 'slide-01.mp4'));
+  assert.equal(squarePlayback.width, 1080);
+  assert.equal(squarePlayback.height, 1080);
+  assert.ok(Math.abs(squarePlayback.duration - 5) <= 0.7, `square MP4 plays as ~5s (${squarePlayback.duration}s)`);
+  console.log(
+    `   square static MP4: slide-01.mp4 ${squareMp4.bytes} bytes, ${squareMp4.durationSeconds.toFixed(2)}s`,
+  );
+
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'Vertical canvas 1080 × 1350' }).click();
+  await waitForToast(
+    page,
+    /Canvas set to Vertical 1080 × 1350\. Text and overlays keep their proportional positions\./,
+  );
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-preview-frame] [data-slide-canvas]')?.getAttribute(
+        'data-slide-format',
+      ) === 'vertical',
+    null,
+    { timeout: 5000 },
+  );
+  await selectSlide(page, 1);
+  const restoredVertical = await page.evaluate(() => {
+    const root = document.querySelector('[data-preview-frame] [data-slide-canvas]');
+    const layer = root?.querySelector('[data-text-layer="title"]');
+    const inner = layer?.firstElementChild;
+    return {
+      format: root?.getAttribute('data-slide-format'),
+      height: root?.getAttribute('data-slide-height'),
+      canvasWidth: root?.style.width,
+      canvasHeight: root?.style.height,
+      left: layer?.style.left,
+      top: layer?.style.top,
+      fontSize: inner?.style.fontSize,
+    };
+  });
+  assert.deepEqual(
+    restoredVertical,
+    verticalLayout,
+    'switching back to vertical restores the proportional text geometry',
+  );
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'Copy project JSON' }).click();
+  await waitForToast(page, /Project JSON copied to the clipboard\./);
+  const backToVertical = JSON.parse(await app.evaluate(({ clipboard }) => clipboard.readText()));
+  assert.equal(
+    'canvasFormat' in backToVertical.settings,
+    false,
+    'switching back to vertical removes the optional canvasFormat key',
+  );
+
+  console.log('14. Starting a blank project and restoring the demo from New project…');
   await clearToasts(page);
   await page.getByRole('button', { name: 'New project' }).click();
   const newDialog = page.getByRole('dialog', { name: 'Start a new project' });
@@ -1151,7 +1508,7 @@ try {
   assert.equal(await restoredSidebar.getByLabel('Year', { exact: true }).inputValue(), '2026');
   assert.equal(await restoredSidebar.getByLabel('Brand name').inputValue(), 'THE ALBUMS COLLECTOR');
 
-  console.log('14. Renaming the project, hiding the year and using a video backdrop…');
+  console.log('15. Renaming the project, hiding the year and using a video backdrop…');
   await clearToasts(page);
   await page.getByLabel('Project name').fill('asd');
   await restoredSidebar.getByLabel('Year', { exact: true }).fill('');
@@ -1417,6 +1774,523 @@ try {
   assert.ok(videoPlayback.audio.duration > 4.5, 'MP4 audio spans the clip');
   console.log(
     `   video MP4: slide-01.mp4 ${videoMp4.bytes} bytes in ${((Date.now() - mp4Started) / 1000).toFixed(1)}s, ${videoMp4.durationSeconds.toFixed(2)}s, audio rms ${videoPlayback.audio.rms.toFixed(3)}`,
+  );
+
+  // ---------------------------------------------------------------------------
+  // Video trimmer & edits: timeline handles, numeric Start/End, Selected
+  // Duration, speed, framing/zoom/pan, fades, playback modes, FPS and custom
+  // audio, then export the trimmed clip as MP4 and WebM and the whole carousel
+  // as MP4/WebM with a custom total duration.
+  // ---------------------------------------------------------------------------
+  console.log('   Trimming and editing the video clip (speed, framing, fades, loop mode, FPS, custom audio)…');
+  const editPanel = videoInspector.locator('[data-video-edit-panel]');
+  await editPanel.waitFor({ state: 'visible' });
+  await editPanel.locator('[data-video-trim-track]').waitFor({ state: 'visible', timeout: 15_000 });
+  const startInput = editPanel.getByRole('spinbutton', { name: 'Start', exact: true });
+  const endInput = editPanel.getByRole('spinbutton', { name: 'End', exact: true });
+  const clipDuration = Number(await endInput.inputValue());
+  assert.ok(clipDuration > 1.2 && clipDuration < 2.2, `probed tone clip duration ~1.6s (got ${clipDuration})`);
+  assert.equal(await startInput.inputValue(), '0');
+  assert.equal(
+    await editPanel.locator('[data-default-export-hint]').count(),
+    1,
+    'untrimmed clips show the default 5s export hint',
+  );
+  assert.match((await editPanel.locator('[data-export-duration]').innerText()).trim(), /^5s export at 1x$/);
+
+  // Drag the trim in-handle on the timeline to ~0.3s and check the numeric Start updates.
+  const startHandle = editPanel.locator('[data-trim-handle="start"]');
+  await startHandle.scrollIntoViewIfNeeded();
+  const trimTrackBox = await editPanel.locator('[data-video-trim-track]').boundingBox();
+  const startHandleBox = await startHandle.boundingBox();
+  assert.ok(trimTrackBox && startHandleBox, 'trim timeline and start handle are visible');
+  await page.mouse.move(startHandleBox.x + startHandleBox.width / 2, startHandleBox.y + startHandleBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    trimTrackBox.x + trimTrackBox.width * (0.3 / clipDuration),
+    startHandleBox.y + startHandleBox.height / 2,
+    { steps: 6 },
+  );
+  await page.mouse.up();
+  await page.waitForFunction(
+    () => {
+      const input = document.querySelector('[data-video-edit-panel] input[aria-label="Start"]');
+      return Boolean(input && Math.abs(Number(input.value) - 0.3) < 0.04);
+    },
+    null,
+    { timeout: 5000 },
+  );
+  assert.equal(
+    await editPanel.locator('[data-trim-handle="start"]').getAttribute('aria-valuetext'),
+    '00:00.3',
+    'dragging the timeline handle updates its timecode',
+  );
+
+  // Numeric Start/End inputs: select 0.2s → 1.0s (0.8s selected).
+  await startInput.fill('0.2');
+  await startInput.press('Tab');
+  await endInput.fill('1');
+  await endInput.press('Tab');
+  await page.waitForFunction(
+    () => {
+      const panel = document.querySelector('[data-video-edit-panel]');
+      const start = panel?.querySelector('input[aria-label="Start"]');
+      const end = panel?.querySelector('input[aria-label="End"]');
+      const selected = panel?.querySelector('[data-selected-duration-value]');
+      const exported = panel?.querySelector('[data-export-duration]');
+      return (
+        start?.value === '0.2' &&
+        end?.value === '1' &&
+        selected?.textContent?.trim() === '00:00.8' &&
+        exported?.textContent?.includes('0.8s export at 1x')
+      );
+    },
+    null,
+    { timeout: 5000 },
+  );
+  assert.equal(
+    await editPanel.locator('[data-default-export-hint]').count(),
+    0,
+    'explicit trim replaces the default 5s export hint',
+  );
+  assert.ok(
+    (await editPanel.locator('[data-video-trimmer]').innerText()).includes('00:00.2 – 00:01'),
+    'trim summary shows the selected in/out range',
+  );
+
+  // Speed 0.5x turns the 0.8s selection into a 1.6s output clip.
+  await editPanel.getByRole('button', { name: 'Speed 0.5x' }).click();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-video-edit-panel] [data-export-duration]')
+        ?.textContent?.includes('1.6s export at 0.5x'),
+    null,
+    { timeout: 5000 },
+  );
+  assert.equal(
+    await editPanel.getByRole('button', { name: 'Speed 0.5x' }).getAttribute('aria-pressed'),
+    'true',
+  );
+
+  // Framing fit, crop zoom, pan and fades.
+  await editPanel.getByRole('button', { name: 'Framing Fit' }).click();
+  assert.equal(
+    await editPanel.getByRole('button', { name: 'Framing Fit' }).getAttribute('aria-pressed'),
+    'true',
+  );
+  await editPanel.getByRole('slider', { name: 'Crop zoom' }).evaluate((element, value) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(element, String(value));
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  }, 1.2);
+  const panXInput = editPanel.getByRole('spinbutton', { name: 'Pan X', exact: true });
+  const panYInput = editPanel.getByRole('spinbutton', { name: 'Pan Y', exact: true });
+  await panXInput.fill('12');
+  await panXInput.press('Tab');
+  await panYInput.fill('-8');
+  await panYInput.press('Tab');
+  const fadeInInput = editPanel.getByRole('spinbutton', { name: 'Fade in', exact: true });
+  const fadeOutInput = editPanel.getByRole('spinbutton', { name: 'Fade out', exact: true });
+  await fadeInInput.fill('0.2');
+  await fadeInInput.press('Tab');
+  await fadeOutInput.fill('0.2');
+  await fadeOutInput.press('Tab');
+  await page.waitForFunction(
+    () => {
+      const preview = document.querySelector(
+        '[data-preview-frame] [data-slide-canvas] video[data-slide-video="watermark"]',
+      );
+      const exported = document.querySelector(
+        '[data-export-slide="0"] video[data-slide-video="watermark"]',
+      );
+      return Boolean(
+        preview &&
+          exported &&
+          preview.style.objectFit === 'contain' &&
+          exported.style.objectFit === 'contain' &&
+          preview.style.transform.includes('translate(12%, -8%)') &&
+          preview.style.transform.includes('scale(1.2)') &&
+          exported.style.transform.includes('scale(1.2)'),
+      );
+    },
+    null,
+    { timeout: 5000 },
+  );
+
+  // Loop / boomerang / freeze-frame playback modes and FPS.
+  for (const label of ['Playback Boomerang', 'Playback Freeze frame', 'Playback Loop', 'FPS 24']) {
+    await editPanel.getByRole('button', { name: label }).click();
+    assert.equal(
+      await editPanel.getByRole('button', { name: label }).getAttribute('aria-pressed'),
+      'true',
+      `${label} button is pressed after selection`,
+    );
+  }
+
+  // Upload a short custom WAV track that replaces the original clip audio.
+  const customAudioFile = path.join(tempRoot, 'custom-tone.wav');
+  writeToneWav(customAudioFile, 0.6, 523.25);
+  await editPanel
+    .locator('input[type=file][aria-label="Upload custom audio track"]')
+    .setInputFiles(customAudioFile);
+  await editPanel.getByText('custom-tone.wav', { exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+  assert.equal(await editPanel.getByRole('button', { name: 'Remove custom audio' }).count(), 1);
+  assert.equal(await editPanel.getByRole('button', { name: 'Replace custom audio' }).count(), 1);
+
+  // Edited preview plays deterministically (paused native element, advancing sampler).
+  const deterministicStart = await page.evaluate(() => {
+    const preview = document.querySelector(
+      '[data-preview-frame] [data-slide-canvas] video[data-slide-video="watermark"]',
+    );
+    return { currentTime: preview?.currentTime ?? -1, paused: preview?.paused, muted: preview?.muted };
+  });
+  await page.waitForTimeout(450);
+  const deterministicEnd = await page.evaluate(() => {
+    const preview = document.querySelector(
+      '[data-preview-frame] [data-slide-canvas] video[data-slide-video="watermark"]',
+    );
+    return { currentTime: preview?.currentTime ?? -1, paused: preview?.paused, muted: preview?.muted };
+  });
+  assert.equal(deterministicEnd.paused, true, 'edited preview pauses native playback for deterministic rendering');
+  assert.equal(deterministicEnd.muted, true, 'edited preview mutes the video element while the audio element plays');
+  assert.ok(
+    deterministicEnd.currentTime > deterministicStart.currentTime + 0.05,
+    `edited preview advances along the trimmed 0.5x timeline (${deterministicStart.currentTime} → ${deterministicEnd.currentTime})`,
+  );
+  await editPanel.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(screenshotsDir, '09-video-edits.png') });
+
+  // Export trimmed/edited clip → MP4 (duration = (1.0 - 0.2) / 0.5 = 1.6s, 24 fps).
+  await clearToasts(page);
+  const editedMp4Started = Date.now();
+  await page.getByRole('button', { name: 'Export MP4' }).click();
+  await waitForToast(page, /Exported slide-01\.mp4 \(1080 × 1350, 1\.6s MP4\)/, 60_000);
+  const editedMp4 = inspectMp4(path.join(outDir, 'slide-01.mp4'));
+  assert.equal(editedMp4.video.width, 1080, 'edited MP4 width');
+  assert.equal(editedMp4.video.height, 1350, 'edited MP4 height');
+  assert.ok(
+    Math.abs(editedMp4.durationSeconds - 1.6) <= 0.45,
+    `edited MP4 duration ${editedMp4.durationSeconds}s should be ~1.6s`,
+  );
+  assert.ok(editedMp4.hasMfra, 'edited MP4 is finalized with an mfra index');
+  const editedPlayback = await probeMp4Playback(page, path.join(outDir, 'slide-01.mp4'), [0.65, 1.05]);
+  assert.equal(editedPlayback.width, 1080);
+  assert.equal(editedPlayback.height, 1350);
+  assert.ok(
+    Math.abs(editedPlayback.duration - 1.6) <= 0.55,
+    `edited MP4 plays as ~1.6s (${editedPlayback.duration}s)`,
+  );
+  assert.ok(
+    editedPlayback.frameA.colored > 3000,
+    `edited MP4 contains the fitted video backdrop pixels (${editedPlayback.frameA.colored})`,
+  );
+  assert.ok(editedPlayback.frameA.bright > 1000, 'edited MP4 contains the composited slide text');
+  assert.notEqual(editedPlayback.frameA.sum, editedPlayback.frameB.sum, 'edited MP4 backdrop animates');
+  assert.ok(editedPlayback.audio.rms > 0.04, `edited MP4 captures the custom audio (rms ${editedPlayback.audio.rms})`);
+  assert.ok(
+    editedPlayback.audio.tailRms > 0.04,
+    `looped custom audio keeps playing through the end of the clip (tail rms ${editedPlayback.audio.tailRms})`,
+  );
+  assert.ok(
+    editedPlayback.audio.duration > 1.2 && editedPlayback.audio.duration < 2.1,
+    `edited MP4 audio spans the trimmed duration (${editedPlayback.audio.duration}s)`,
+  );
+  console.log(
+    `   edited MP4: slide-01.mp4 ${editedMp4.bytes} bytes in ${((Date.now() - editedMp4Started) / 1000).toFixed(1)}s, ${editedMp4.durationSeconds.toFixed(2)}s, tail rms ${editedPlayback.audio.tailRms.toFixed(3)}`,
+  );
+
+  // Export the same edited clip as WebM.
+  const videoFormatSelect = page.getByLabel('Video format');
+  await videoFormatSelect.selectOption('webm');
+  assert.equal(await page.getByRole('button', { name: 'Export WebM' }).count(), 1);
+  await clearToasts(page);
+  const editedWebmStarted = Date.now();
+  await page.getByRole('button', { name: 'Export WebM' }).click();
+  await waitForToast(page, /Exported slide-01\.webm \(1080 × 1350, 1\.6s WebM\)/, 60_000);
+  const editedWebm = inspectWebm(path.join(outDir, 'slide-01.webm'));
+  assert.ok(editedWebm.bytes > 10_000, 'edited WebM contains encoded video data');
+  const editedWebmPlayback = await probeVideoPlayback(
+    page,
+    path.join(outDir, 'slide-01.webm'),
+    'webm',
+    [0.65, 1.05],
+  );
+  assert.equal(editedWebmPlayback.width, 1080, 'edited WebM width');
+  assert.equal(editedWebmPlayback.height, 1350, 'edited WebM height');
+  assert.ok(
+    Math.abs(editedWebmPlayback.duration - 1.6) <= 0.8,
+    `edited WebM plays as ~1.6s (${editedWebmPlayback.duration}s)`,
+  );
+  assert.ok(editedWebmPlayback.frameA.bright > 1000, 'edited WebM contains the composited slide text');
+  assert.ok(editedWebmPlayback.frameA.colored > 2000, 'edited WebM contains the fitted video backdrop');
+  if (!editedWebmPlayback.audio?.error) {
+    assert.ok(
+      editedWebmPlayback.audio.tailRms > 0.03,
+      `edited WebM captures the looped custom audio (tail rms ${editedWebmPlayback.audio.tailRms})`,
+    );
+  }
+  console.log(
+    `   edited WebM: slide-01.webm ${editedWebm.bytes} bytes in ${((Date.now() - editedWebmStarted) / 1000).toFixed(1)}s, ${editedWebmPlayback.duration.toFixed(2)}s`,
+  );
+  await videoFormatSelect.selectOption('mp4');
+
+  // Full multi-slide carousel video with a custom 2s total duration in MP4 and WebM.
+  console.log('   Exporting the full carousel as MP4 and WebM with a custom total duration…');
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'Carousel video' }).click();
+  const carouselPanel = page.locator('[data-carousel-video-panel]');
+  await carouselPanel.waitFor({ state: 'visible' });
+  const carouselDurationInput = carouselPanel.getByLabel('Carousel video duration');
+  assert.equal(await carouselDurationInput.inputValue(), '30', 'carousel video defaults to 5s per slide');
+  await carouselDurationInput.fill('2');
+  await carouselPanel.getByLabel('Carousel video format').selectOption('mp4');
+  const carouselMp4Started = Date.now();
+  await carouselPanel.getByRole('button', { name: 'Export carousel MP4' }).click();
+  await waitForToast(page, /Exported carousel\.mp4 \(1080 × 1350, 2s MP4, 6 slides\)/, 90_000);
+  assert.equal(await carouselPanel.count(), 0, 'carousel video popover closes once the export starts');
+  const carouselMp4 = inspectMp4(path.join(outDir, 'carousel.mp4'));
+  assert.equal(carouselMp4.video.width, 1080, 'carousel MP4 width');
+  assert.equal(carouselMp4.video.height, 1350, 'carousel MP4 height');
+  assert.ok(
+    Math.abs(carouselMp4.durationSeconds - 2) <= 0.5,
+    `carousel MP4 duration ${carouselMp4.durationSeconds}s should be ~2s`,
+  );
+  assert.ok(carouselMp4.hasMfra, 'carousel MP4 is finalized with an mfra index');
+  const carouselMp4Playback = await probeMp4Playback(page, path.join(outDir, 'carousel.mp4'), [0.15, 1.0]);
+  assert.equal(carouselMp4Playback.width, 1080);
+  assert.equal(carouselMp4Playback.height, 1350);
+  assert.ok(
+    Math.abs(carouselMp4Playback.duration - 2) <= 0.65,
+    `carousel MP4 plays as ~2s (${carouselMp4Playback.duration}s)`,
+  );
+  assert.ok(carouselMp4Playback.frameA.bright > 500, 'carousel MP4 contains rendered slide frames');
+  assert.notEqual(
+    carouselMp4Playback.frameA.sum,
+    carouselMp4Playback.frameB.sum,
+    'carousel MP4 advances across the slides in the custom duration',
+  );
+  assert.ok(
+    carouselMp4Playback.audio.rms > 0.02,
+    `carousel MP4 contains the first slide's custom audio (rms ${carouselMp4Playback.audio.rms})`,
+  );
+  console.log(
+    `   carousel MP4: carousel.mp4 ${carouselMp4.bytes} bytes in ${((Date.now() - carouselMp4Started) / 1000).toFixed(1)}s, ${carouselMp4.durationSeconds.toFixed(2)}s`,
+  );
+
+  await page.getByRole('button', { name: 'Carousel video' }).click();
+  const carouselPanelWebm = page.locator('[data-carousel-video-panel]');
+  await carouselPanelWebm.waitFor({ state: 'visible' });
+  assert.equal(
+    await carouselPanelWebm.getByLabel('Carousel video duration').inputValue(),
+    '2',
+    'custom carousel duration persists in the popover',
+  );
+  await carouselPanelWebm.getByLabel('Carousel video format').selectOption('webm');
+  await clearToasts(page);
+  const carouselWebmStarted = Date.now();
+  await carouselPanelWebm.getByRole('button', { name: 'Export carousel WebM' }).click();
+  await waitForToast(page, /Exported carousel\.webm \(1080 × 1350, 2s WebM, 6 slides\)/, 90_000);
+  const carouselWebm = inspectWebm(path.join(outDir, 'carousel.webm'));
+  assert.ok(carouselWebm.bytes > 10_000, 'carousel WebM contains encoded video data');
+  const carouselWebmPlayback = await probeVideoPlayback(
+    page,
+    path.join(outDir, 'carousel.webm'),
+    'webm',
+    [0.15, 1.0],
+  );
+  assert.equal(carouselWebmPlayback.width, 1080, 'carousel WebM width');
+  assert.equal(carouselWebmPlayback.height, 1350, 'carousel WebM height');
+  assert.ok(
+    Math.abs(carouselWebmPlayback.duration - 2) <= 0.85,
+    `carousel WebM plays as ~2s (${carouselWebmPlayback.duration}s)`,
+  );
+  assert.ok(carouselWebmPlayback.frameA.bright > 500, 'carousel WebM contains rendered slide frames');
+  assert.notEqual(
+    carouselWebmPlayback.frameA.sum,
+    carouselWebmPlayback.frameB.sum,
+    'carousel WebM advances across the slides in the custom duration',
+  );
+  console.log(
+    `   carousel WebM: carousel.webm ${carouselWebm.bytes} bytes in ${((Date.now() - carouselWebmStarted) / 1000).toFixed(1)}s, ${carouselWebmPlayback.duration.toFixed(2)}s`,
+  );
+
+  // Project JSON round-trip: Copy JSON, Save as JSON, Load JSON, autosave reload.
+  console.log('   Checking videoEdit JSON round-trip, save/load, autosave reload and reset…');
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'Copy project JSON' }).click();
+  await waitForToast(page, /Project JSON copied to the clipboard\./);
+  const editedProject = JSON.parse(await app.evaluate(({ clipboard }) => clipboard.readText()));
+  assert.equal(editedProject.slides.length, 6, 'project still has the six demo slides');
+  const coverEdit = editedProject.slides[0].videoEdit;
+  assert.ok(coverEdit, 'cover slide stores its video edits under videoEdit');
+  assert.deepEqual(
+    {
+      trimStart: coverEdit.trimStart,
+      trimEnd: coverEdit.trimEnd,
+      speed: coverEdit.speed,
+      fit: coverEdit.fit,
+      zoom: coverEdit.zoom,
+      panX: coverEdit.panX,
+      panY: coverEdit.panY,
+      fadeIn: coverEdit.fadeIn,
+      fadeOut: coverEdit.fadeOut,
+      loopMode: coverEdit.loopMode,
+      fps: coverEdit.fps,
+      audioName: coverEdit.audioName,
+    },
+    {
+      trimStart: 0.2,
+      trimEnd: 1,
+      speed: 0.5,
+      fit: 'fit',
+      zoom: 1.2,
+      panX: 12,
+      panY: -8,
+      fadeIn: 0.2,
+      fadeOut: 0.2,
+      loopMode: 'loop',
+      fps: 24,
+      audioName: 'custom-tone.wav',
+    },
+    'all video edit controls are persisted sparsely in slide JSON',
+  );
+  assert.ok(
+    typeof coverEdit.audioDataUrl === 'string' && coverEdit.audioDataUrl.startsWith('data:audio/'),
+    'custom audio data URL is stored in videoEdit',
+  );
+  assert.equal(editedProject.slides[0].videoSound, true);
+  assert.equal('canvasFormat' in editedProject.settings, false, 'vertical remains the implicit canvas format');
+
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'Save project as JSON' }).click();
+  await waitForToast(page, /Saved project to/);
+  const editedProjectPath = path.join(outDir, 'asd.json');
+  const savedEditedProject = JSON.parse(fs.readFileSync(editedProjectPath, 'utf8'));
+  assert.equal(savedEditedProject.slides[0].videoEdit.trimEnd, 1, 'saved project JSON contains the trim range');
+  assert.equal(savedEditedProject.slides[0].videoEdit.fps, 24, 'saved project JSON contains the FPS edit');
+  assert.ok(
+    savedEditedProject.slides[0].videoEdit.audioDataUrl?.startsWith('data:audio/'),
+    'saved project JSON embeds the custom audio track',
+  );
+  fs.copyFileSync(editedProjectPath, projectFile);
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'Load project from JSON' }).click();
+  await waitForToast(page, /Loaded/);
+  await waitForInspectorSlide(page, 1, 6);
+  const loadedEditPanel = videoInspector.locator('[data-video-edit-panel]');
+  await loadedEditPanel.locator('[data-video-trim-track]').waitFor({ state: 'visible', timeout: 15_000 });
+  assert.equal(await loadedEditPanel.getByRole('spinbutton', { name: 'Start', exact: true }).inputValue(), '0.2');
+  assert.equal(await loadedEditPanel.getByRole('spinbutton', { name: 'End', exact: true }).inputValue(), '1');
+  assert.equal(
+    await loadedEditPanel.getByRole('button', { name: 'Speed 0.5x' }).getAttribute('aria-pressed'),
+    'true',
+    'loaded project restores speed',
+  );
+  assert.equal(
+    await loadedEditPanel.getByRole('button', { name: 'Framing Fit' }).getAttribute('aria-pressed'),
+    'true',
+    'loaded project restores framing',
+  );
+  assert.equal(
+    await loadedEditPanel.getByRole('button', { name: 'FPS 24' }).getAttribute('aria-pressed'),
+    'true',
+    'loaded project restores FPS',
+  );
+  assert.equal(await loadedEditPanel.getByText('custom-tone.wav', { exact: true }).count(), 1);
+  assert.equal(await loadedEditPanel.getByRole('spinbutton', { name: 'Pan X', exact: true }).inputValue(), '12');
+  assert.equal(await loadedEditPanel.getByRole('spinbutton', { name: 'Fade out', exact: true }).inputValue(), '0.2');
+
+  // Edited video and audio edits also survive an autosave reload.
+  await page.waitForTimeout(900);
+  await page.reload();
+  await page.waitForSelector('[data-preview-frame] [data-slide-canvas]', { timeout: 40_000 });
+  await waitForToast(page, /Restored your autosaved workspace/);
+  await page.waitForFunction(
+    () => {
+      const panel = document.querySelector('[data-video-edit-panel]');
+      const start = panel?.querySelector('input[aria-label="Start"]');
+      const preview = document.querySelector(
+        '[data-preview-frame] [data-slide-canvas] video[data-slide-video="watermark"]',
+      );
+      return Boolean(
+        start &&
+          start.value === '0.2' &&
+          preview &&
+          preview.paused === true &&
+          preview.muted === true,
+      );
+    },
+    null,
+    { timeout: 20_000 },
+  );
+  const reloadedEditPanel = inspectorLocator(page).locator('[data-video-edit-panel]');
+  assert.equal(
+    await reloadedEditPanel.getByRole('button', { name: 'Speed 0.5x' }).getAttribute('aria-pressed'),
+    'true',
+    'speed edit persists across autosave reload',
+  );
+  assert.equal(
+    await reloadedEditPanel.getByRole('button', { name: 'FPS 24' }).getAttribute('aria-pressed'),
+    'true',
+    'FPS edit persists across autosave reload',
+  );
+  assert.equal(
+    await reloadedEditPanel.getByText('custom-tone.wav', { exact: true }).count(),
+    1,
+    'custom audio persists across autosave reload',
+  );
+
+  // Reset clears every video edit (trim, speed, framing, fades, loop, FPS, audio).
+  await clearToasts(page);
+  await reloadedEditPanel.getByRole('button', { name: 'Reset', exact: true }).click();
+  await page.waitForFunction(
+    () => {
+      const panel = document.querySelector('[data-video-edit-panel]');
+      const start = panel?.querySelector('input[aria-label="Start"]');
+      const hasAudioChip = [...(panel?.querySelectorAll('span') ?? [])].some(
+        (node) => node.textContent === 'custom-tone.wav',
+      );
+      return Boolean(start && start.value === '0' && !hasAudioChip);
+    },
+    null,
+    { timeout: 5000 },
+  );
+  assert.equal(
+    await reloadedEditPanel.locator('[data-default-export-hint]').count(),
+    1,
+    'reset returns to the untrimmed 5s default export',
+  );
+  assert.equal(
+    await reloadedEditPanel.getByRole('button', { name: 'Speed 1x' }).getAttribute('aria-pressed'),
+    'true',
+  );
+  assert.equal(
+    await reloadedEditPanel.getByRole('button', { name: 'Framing Fill / crop' }).getAttribute('aria-pressed'),
+    'true',
+  );
+  assert.equal(
+    await reloadedEditPanel.getByRole('button', { name: 'FPS 30' }).getAttribute('aria-pressed'),
+    'true',
+  );
+  await page.waitForFunction(
+    () => {
+      const preview = document.querySelector(
+        '[data-preview-frame] [data-slide-canvas] video[data-slide-video="watermark"]',
+      );
+      return Boolean(preview && preview.muted === false && preview.paused === false && preview.loop === true);
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'Copy project JSON' }).click();
+  await waitForToast(page, /Project JSON copied to the clipboard\./);
+  const resetProject = JSON.parse(await app.evaluate(({ clipboard }) => clipboard.readText()));
+  assert.equal(
+    'videoEdit' in resetProject.slides[0],
+    false,
+    'Reset clears the sparse videoEdit object from slide JSON',
   );
 
   assert.deepEqual(pageErrors, [], 'renderer produced no console errors or uncaught exceptions');

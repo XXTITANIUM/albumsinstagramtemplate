@@ -38,6 +38,7 @@ export function CoverSlide({
             scale={1.08}
             videoSound={videoSound}
             videoVolume={videoVolume}
+            videoEdit={slide.videoEdit}
           />
           <div
             className="absolute inset-0"

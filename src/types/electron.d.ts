@@ -4,11 +4,15 @@ export interface SavePngResult {
   path?: string;
 }
 
+export type VideoExportFormat = 'mp4' | 'webm';
+
 export interface SaveMp4Result {
   saved: boolean;
   canceled?: boolean;
   path?: string;
 }
+
+export type SaveVideoResult = SaveMp4Result;
 
 export interface SavePngSequenceResult {
   saved: boolean;
@@ -29,6 +33,11 @@ export interface AlbumsAPI {
   isElectron: boolean;
   savePng: (payload: { defaultName: string; dataUrl: string }) => Promise<SavePngResult>;
   saveMp4: (payload: { defaultName: string; dataUrl: string }) => Promise<SaveMp4Result>;
+  saveVideo?: (payload: {
+    defaultName: string;
+    dataUrl: string;
+    format: VideoExportFormat;
+  }) => Promise<SaveVideoResult>;
   savePngSequence: (payload: {
     files: Array<{ name: string; dataUrl: string }>;
   }) => Promise<SavePngSequenceResult>;

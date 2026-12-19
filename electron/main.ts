@@ -42,6 +42,12 @@ interface SaveMp4Payload {
   dataUrl: string;
 }
 
+type VideoFormat = 'mp4' | 'webm';
+
+interface SaveVideoPayload extends SaveMp4Payload {
+  format?: VideoFormat;
+}
+
 function safeName(name: string, fallback: string): string {
   const base = path.basename(String(name || '')).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').trim();
   return base.length > 0 ? base.slice(0, 140) : fallback;
@@ -68,6 +74,22 @@ function decodeMp4DataUrl(dataUrl: string): Buffer {
     throw new Error('The export did not produce a valid MP4 video.');
   }
   return mp4;
+}
+
+function decodeWebmDataUrl(dataUrl: string): Buffer {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:video/webm;base64,')) {
+    throw new Error('The export did not produce a valid WebM video.');
+  }
+  const webm = Buffer.from(dataUrl.slice('data:video/webm;base64,'.length), 'base64');
+  // EBML magic bytes 1A 45 DF A3 identify every WebM/Matroska container.
+  if (webm.length < 16 || webm[0] !== 0x1a || webm[1] !== 0x45 || webm[2] !== 0xdf || webm[3] !== 0xa3) {
+    throw new Error('The export did not produce a valid WebM video.');
+  }
+  return webm;
+}
+
+function decodeVideoDataUrl(dataUrl: string, format: VideoFormat): Buffer {
+  return format === 'webm' ? decodeWebmDataUrl(dataUrl) : decodeMp4DataUrl(dataUrl);
 }
 
 function showSaveDialog(options: SaveDialogOptions) {
@@ -116,6 +138,28 @@ function registerIpcHandlers(): void {
     }
 
     await fs.writeFile(result.filePath, mp4);
+    return { saved: true, path: result.filePath };
+  });
+
+  ipcMain.handle('file:save-video', async (_event, payload: SaveVideoPayload) => {
+    const format: VideoFormat = payload.format === 'webm' ? 'webm' : 'mp4';
+    const data = decodeVideoDataUrl(payload.dataUrl, format);
+    const extension = `.${format}`;
+    const fallback = `slide.${format}`;
+    const fileName = safeName(payload.defaultName, fallback);
+    const label = format === 'webm' ? 'WebM' : 'MP4';
+    const result = await showSaveDialog({
+      title: `Export as ${label} video`,
+      defaultPath: fileName.toLowerCase().endsWith(extension) ? fileName : `${fileName}${extension}`,
+      buttonLabel: `Export ${label}`,
+      filters: [{ name: `${label} video`, extensions: [format] }],
+    });
+
+    if (result.canceled || !result.filePath) {
+      return { saved: false, canceled: true };
+    }
+
+    await fs.writeFile(result.filePath, data);
     return { saved: true, path: result.filePath };
   });
 

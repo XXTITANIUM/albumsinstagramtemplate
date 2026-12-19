@@ -81,9 +81,10 @@ function collectSnapTargets(
   canvasRect: DOMRect,
   scale: number,
   exclude: HTMLElement,
+  canvasHeight: number,
 ): { x: number[]; y: number[] } {
   const x = [0, CANVAS_WIDTH / 2, CANVAS_WIDTH];
-  const y = [0, CANVAS_HEIGHT / 2, CANVAS_HEIGHT];
+  const y = [0, canvasHeight / 2, canvasHeight];
   canvas.querySelectorAll<HTMLElement>('[data-text-layer]').forEach((element) => {
     if (element === exclude) return;
     const rect = element.getBoundingClientRect();
@@ -149,10 +150,11 @@ export function TextLayer({
 
     const canvasRect = canvas.getBoundingClientRect();
     const scale = canvasRect.width / CANVAS_WIDTH || 1;
+    const canvasHeight = canvasRect.height / scale || CANVAS_HEIGHT;
     const selfRect = wrapper.getBoundingClientRect();
     const ownWidth = selfRect.width / scale || boxWidth;
     const ownHeight = selfRect.height / scale || layer.fontSize * layer.lineHeight;
-    const targets = collectSnapTargets(canvas, canvasRect, scale, wrapper);
+    const targets = collectSnapTargets(canvas, canvasRect, scale, wrapper, canvasHeight);
     const threshold = Math.max(6, 8 / scale);
     const startClientX = event.clientX;
     const startClientY = event.clientY;
@@ -179,7 +181,7 @@ export function TextLayer({
       nextY += snapY.delta;
 
       nextX = Math.round(clampLayerX(nextX, ownWidth) * 10) / 10;
-      nextY = Math.round(clampLayerY(nextY) * 10) / 10;
+      nextY = Math.round(clampLayerY(nextY, canvasHeight) * 10) / 10;
       editing.onMoveLayer?.(layer.id, nextX, nextY);
       editing.setSnapGuides?.({ x: snapX.guide, y: snapY.guide });
     };

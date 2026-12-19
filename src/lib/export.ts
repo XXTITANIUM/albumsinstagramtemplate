@@ -1,5 +1,6 @@
 ﻿import { toCanvas } from 'html-to-image';
-import { CANVAS_HEIGHT, CANVAS_WIDTH, type ProjectSettings } from '../types/project';
+import { canvasMetrics } from './canvas';
+import type { CanvasFormat, ProjectSettings } from '../types/project';
 import { getFontEmbedCss, waitForFonts } from './fonts';
 import { padIndex } from './utils';
 
@@ -194,17 +195,21 @@ async function settleExportFonts(
   return getFontEmbedCss(headlineFont, bodyFont);
 }
 
-function downsampleToExportCanvas(raster: HTMLCanvasElement): HTMLCanvasElement {
-  // Always resample into a fixed 1080×1350 canvas. `toCanvas` multiplies its
-  // bitmap by pixelRatio, so this step guarantees exact output dimensions.
+function downsampleToExportCanvas(
+  raster: HTMLCanvasElement,
+  width: number,
+  height: number,
+): HTMLCanvasElement {
+  // Always resample into the preset canvas (1080×1080 or 1080×1350). `toCanvas`
+  // multiplies its bitmap by pixelRatio, so this guarantees exact dimensions.
   const output = document.createElement('canvas');
-  output.width = CANVAS_WIDTH;
-  output.height = CANVAS_HEIGHT;
+  output.width = width;
+  output.height = height;
   const context = output.getContext('2d');
   if (!context) throw new Error('Could not create the export canvas context.');
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = 'high';
-  context.drawImage(raster, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  context.drawImage(raster, 0, 0, width, height);
   return output;
 }
 
@@ -219,7 +224,9 @@ function downsampleToExportCanvas(raster: HTMLCanvasElement): HTMLCanvasElement 
 export async function renderSlideToCanvas(
   node: HTMLElement,
   typography?: Pick<ProjectSettings, 'headlineFont' | 'bodyFont'>,
+  format?: CanvasFormat,
 ): Promise<HTMLCanvasElement> {
+  const metrics = canvasMetrics(format);
   const fontEmbedCSS = await settleExportFonts(typography);
   await waitForMedia(node);
 
@@ -228,10 +235,10 @@ export async function renderSlideToCanvas(
   await nextFrame();
 
   const raster = await toCanvas(node, {
-    width: CANVAS_WIDTH,
-    height: CANVAS_HEIGHT,
-    canvasWidth: CANVAS_WIDTH,
-    canvasHeight: CANVAS_HEIGHT,
+    width: metrics.width,
+    height: metrics.height,
+    canvasWidth: metrics.width,
+    canvasHeight: metrics.height,
     pixelRatio: getExportPixelRatio(),
     backgroundColor: EXPORT_BACKGROUND,
     fontEmbedCSS,
@@ -239,7 +246,7 @@ export async function renderSlideToCanvas(
     style: BASE_EXPORT_STYLE,
   });
 
-  return downsampleToExportCanvas(raster);
+  return downsampleToExportCanvas(raster, metrics.width, metrics.height);
 }
 
 /**
@@ -252,7 +259,9 @@ export async function renderSlideToCanvas(
 export async function renderSlideOverlayToCanvas(
   node: HTMLElement,
   typography?: Pick<ProjectSettings, 'headlineFont' | 'bodyFont'>,
+  format?: CanvasFormat,
 ): Promise<HTMLCanvasElement> {
+  const metrics = canvasMetrics(format);
   const fontEmbedCSS = await settleExportFonts(typography);
   const images = Array.from(node.querySelectorAll('img'));
   await Promise.all(
@@ -277,10 +286,10 @@ export async function renderSlideOverlayToCanvas(
       : node.querySelector<HTMLElement>('[data-slide-canvas]')) ?? node;
 
   const raster = await toCanvas(surface, {
-    width: CANVAS_WIDTH,
-    height: CANVAS_HEIGHT,
-    canvasWidth: CANVAS_WIDTH,
-    canvasHeight: CANVAS_HEIGHT,
+    width: metrics.width,
+    height: metrics.height,
+    canvasWidth: metrics.width,
+    canvasHeight: metrics.height,
     pixelRatio: getExportPixelRatio(),
     fontEmbedCSS,
     cacheBust: false,
@@ -293,7 +302,7 @@ export async function renderSlideOverlayToCanvas(
     },
   });
 
-  return downsampleToExportCanvas(raster);
+  return downsampleToExportCanvas(raster, metrics.width, metrics.height);
 }
 
 /**
@@ -309,7 +318,8 @@ export async function renderSlideOverlayToCanvas(
 export async function renderSlideToPng(
   node: HTMLElement,
   typography?: Pick<ProjectSettings, 'headlineFont' | 'bodyFont'>,
+  format?: CanvasFormat,
 ): Promise<string> {
-  const canvas = await renderSlideToCanvas(node, typography);
+  const canvas = await renderSlideToCanvas(node, typography, format);
   return canvas.toDataURL('image/png');
 }

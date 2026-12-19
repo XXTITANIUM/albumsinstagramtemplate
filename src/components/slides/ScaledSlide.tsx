@@ -1,5 +1,6 @@
 import { useElementSize } from '../../hooks/useElementSize';
-import { CANVAS_HEIGHT, CANVAS_WIDTH, type ProjectSettings, type Slide } from '../../types/project';
+import { canvasMetricsOf } from '../../lib/canvas';
+import type { ProjectSettings, Slide } from '../../types/project';
 import { SlideCanvas } from './SlideCanvas';
 
 interface ScaledSlideProps {
@@ -30,13 +31,14 @@ export function ScaledSlide({
   className,
 }: ScaledSlideProps) {
   const [frameRef, { width }] = useElementSize<HTMLDivElement>();
-  const scale = width > 0 ? width / CANVAS_WIDTH : 0;
+  const metrics = canvasMetricsOf(settings);
+  const scale = width > 0 ? width / metrics.width : 0;
 
   return (
     <div
       ref={frameRef}
       className={`relative w-full max-w-full overflow-hidden bg-ink-900 ${className ?? ''}`}
-      style={{ aspectRatio: '4 / 5', maxWidth: '100%' }}
+      style={{ aspectRatio: `${metrics.width} / ${metrics.height}`, maxWidth: '100%' }}
     >
       {scale > 0 ? (
         <div
@@ -44,8 +46,8 @@ export function ScaledSlide({
             position: 'absolute',
             left: 0,
             top: 0,
-            width: CANVAS_WIDTH,
-            height: CANVAS_HEIGHT,
+            width: metrics.width,
+            height: metrics.height,
             transform: `scale(${scale})`,
             transformOrigin: 'top left',
             pointerEvents: interactive ? 'auto' : 'none',

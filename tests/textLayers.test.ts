@@ -424,6 +424,85 @@ describe('clearing and resetting overrides', () => {
   });
 });
 
+describe('canvas format scaling for text layers', () => {
+  const squareSettings = { ...settings, canvasFormat: 'square' as const };
+  const resolveFor = (slide: Slide, config = squareSettings, id = 'headline') =>
+    findTextLayer(resolveSlideTextLayers(slide, config, undefined), id)!;
+
+  it('scales vertical geometry by 0.8 for square while keeping x and width', () => {
+    const cover = createCoverSlide();
+    const vertical = resolveFor(cover, settings);
+    const square = resolveFor(cover);
+    expect(square.x).toBe(vertical.x);
+    expect(square.width).toBe(vertical.width);
+    expect(square.lineHeight).toBe(vertical.lineHeight);
+    expect(square.defaultY).toBe(190 * 0.8);
+    expect(square.y).toBeCloseTo(vertical.y * 0.8, 1);
+    expect(square.defaultFontSize).toBeCloseTo(vertical.defaultFontSize * 0.8, 1);
+    expect(square.fontSize).toBeCloseTo(vertical.fontSize * 0.8, 1);
+    expect(square.refX).toBe(vertical.refX);
+    expect(square.refY).toBe(vertical.refY);
+    expect(square.refFontSize).toBe(vertical.refFontSize);
+    expect(square.overridden).toBe(false);
+
+    for (const template of [
+      createShowcaseSlide(),
+      createEditorialSlide(),
+      createFeaturedSlide(),
+      createTop5Slide(),
+    ]) {
+      for (const verticalLayer of resolveSlideTextLayers(template, settings)) {
+        const squareLayer = resolveSlideTextLayers(template, squareSettings).find(
+          (entry) => entry.id === verticalLayer.id,
+        );
+        expect(squareLayer).toBeDefined();
+        expect(squareLayer!.x).toBe(verticalLayer.x);
+        expect(squareLayer!.y).toBeCloseTo(verticalLayer.y * 0.8, 1);
+        expect(squareLayer!.fontSize).toBeCloseTo(verticalLayer.fontSize * 0.8, 1);
+      }
+    }
+  });
+
+  it('stores edits in reference coordinates so presets round-trip', () => {
+    const cover = createCoverSlide();
+    const patchedSquare = patchSlideTextLayer(cover, squareSettings, undefined, 'headline', {
+      x: 130,
+      y: 168,
+      fontSize: 80,
+    });
+    expect(patchedSquare.textOverrides).toEqual({
+      headline: { x: 130, y: 210, fontSize: 100 },
+    });
+    expect(resolveFor(patchedSquare)).toMatchObject({ x: 130, y: 168, fontSize: 80 });
+    expect(resolveFor(patchedSquare, settings)).toMatchObject({
+      x: 130,
+      y: 210,
+      fontSize: 100,
+    });
+
+    const patchedVertical = patchSlideTextLayer(cover, settings, undefined, 'headline', {
+      y: 220,
+      fontSize: 140,
+    });
+    expect(patchedVertical.textOverrides).toEqual({ headline: { y: 220, fontSize: 140 } });
+    expect(resolveFor(patchedVertical)).toMatchObject({ y: 176, fontSize: 112 });
+
+    const reset = resetSlideTextLayerGeometry(patchedSquare, squareSettings, undefined, 'headline');
+    expect('textOverrides' in reset).toBe(false);
+    expect(resolveFor(reset)).toMatchObject({ y: 152, defaultY: 152 });
+  });
+
+  it('clamps square Y edits to the 1080px canvas and normalises back to reference space', () => {
+    const cover = createCoverSlide();
+    const clamped = patchSlideTextLayer(cover, squareSettings, undefined, 'headline', {
+      y: 9999,
+    });
+    expect(clamped.textOverrides).toEqual({ headline: { y: 1320 } });
+    expect(resolveFor(clamped).y).toBe(1056);
+    expect(resolveFor(clamped, settings).y).toBe(1320);
+  });
+});
+
 describe('text layer limits', () => {
   it('clamps geometry, typography and text length', () => {
     expect(clampLayerX(-9999, COVER_LAYOUT.textWidth)).toBe(-COVER_LAYOUT.textWidth + 60);

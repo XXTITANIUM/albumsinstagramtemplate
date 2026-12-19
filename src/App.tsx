@@ -9,8 +9,16 @@ import { Toolbar, type ExportProgress } from './components/Toolbar';
 import { Toasts, type ToastItem, type ToastTone } from './components/ui/Toasts';
 import { Workspace } from './components/Workspace';
 import { createDemoProject } from './data/demo';
+import { CANVAS_PRESETS, canvasFormatOf, canvasMetricsOf } from './lib/canvas';
 import { slideExportFileName } from './lib/export';
-import { slideMp4FileName } from './lib/videoExport';
+import { isVideoSrc } from './lib/media';
+import {
+  carouselVideoFileName,
+  hasExplicitVideoTrim,
+  resolveVideoEdit,
+  slideVideoFileName,
+  videoMimeLabel,
+} from './lib/videoEdit';
 import {
   batchAlbumToTop5Item,
   normalizeProject,
@@ -29,10 +37,10 @@ import {
 import {
   copyTextToClipboard,
   openProjectFile,
-  saveMp4File,
   savePngFile,
   savePngSequence,
   saveProjectFile,
+  saveVideoFile,
 } from './lib/platform';
 import { slugify } from './lib/utils';
 import { clearAutosave, loadAutosave, saveAutosave } from './lib/storage';
@@ -48,11 +56,13 @@ import { hexToRgbTriplet, TEMPLATE_INFO } from './lib/style';
 import type {
   BatchImportAlbum,
   BatchImportMode,
+  CanvasFormat,
   Project,
   ProjectSettings,
   Slide,
   SlideType,
   Top5Slide,
+  VideoFormat,
 } from './types/project';
 
 const MAX_SLIDES = 80;
@@ -60,6 +70,24 @@ const MAX_SLIDES = 80;
 function errorMessage(error: unknown): string {
   if (error instanceof ProjectValidationError || error instanceof Error) return error.message;
   return String(error);
+}
+
+function formatSecondsLabel(seconds: number): string {
+  const rounded = Math.round(seconds * 10) / 10;
+  return `${Number.isFinite(rounded) ? rounded : 0}s`;
+}
+
+/** Short toast summary for one exported slide video (dimensions + length + container). */
+function videoExportSummary(slide: Slide, format: VideoFormat, width: number, height: number): string {
+  const edit = resolveVideoEdit(slide.videoEdit);
+  const label = videoMimeLabel(format);
+  const dimensions = `${width} × ${height}`;
+  if (!isVideoSrc(slide.backgroundImage)) return `${dimensions}, 5s ${label}`;
+  if (!hasExplicitVideoTrim(edit)) return `${dimensions}, 5s ${label}`;
+  if (edit.trimEnd === null) return `${dimensions}, trimmed ${label}`;
+  const rangeSeconds = Math.max(0.1, edit.trimEnd - Math.max(0, edit.trimStart));
+  const outputSeconds = rangeSeconds / edit.speed;
+  return `${dimensions}, ${formatSecondsLabel(outputSeconds)} ${label}`;
 }
 
 interface ToastApi {
@@ -519,12 +547,37 @@ export default function App() {
     [project.slides, pushToast, selectedSlide],
   );
 
+  const handleCanvasFormatChange = useCallback(
+    (format: CanvasFormat) => {
+      const current: CanvasFormat =
+        project.settings.canvasFormat === 'square' ? 'square' : 'vertical';
+      if (current === format) return;
+      setProject((previous) => ({
+        ...previous,
+        settings:
+          format === 'square'
+            ? { ...previous.settings, canvasFormat: 'square' }
+            : (() => {
+                const { canvasFormat: _previousFormat, ...rest } = previous.settings;
+                return rest;
+              })(),
+      }));
+      const preset = CANVAS_PRESETS[format];
+      pushToast(
+        `Canvas set to ${preset.label} ${preset.dimensions}. Text and overlays keep their proportional positions.`,
+        'info',
+      );
+    },
+    [project.settings, pushToast],
+  );
+
   // ---------- Export & persistence actions ----------
   const handleExportSlide = useCallback(async () => {
     if (exportLockRef.current) return;
     const stage = stageRef.current;
     const slide = project.slides[selectedIndex];
     if (!stage || !slide) return;
+    const metrics = canvasMetricsOf(project.settings);
 
     exportLockRef.current = true;
     setExporting({ kind: 'single', current: 1, total: 1 });
@@ -535,8 +588,8 @@ export default function App() {
       if (result.saved) {
         pushToast(
           result.path
-            ? `Exported ${fileName} (1080 × 1350) to ${result.path}`
-            : `Exported ${fileName} (1080 × 1350).`,
+            ? `Exported ${fileName} (${metrics.preset.dimensions}) to ${result.path}`
+            : `Exported ${fileName} (${metrics.preset.dimensions}).`,
           'success',
         );
       } else if (result.canceled) {
@@ -548,37 +601,79 @@ export default function App() {
       exportLockRef.current = false;
       setExporting(null);
     }
-  }, [project.slides, pushToast, selectedIndex]);
+  }, [project.settings, project.slides, pushToast, selectedIndex]);
 
-  const handleExportMp4 = useCallback(async () => {
-    if (exportLockRef.current) return;
-    const stage = stageRef.current;
-    const slide = project.slides[selectedIndex];
-    if (!stage || !slide) return;
+  const handleExportVideo = useCallback(
+    async (format: VideoFormat) => {
+      if (exportLockRef.current) return;
+      const stage = stageRef.current;
+      const slide = project.slides[selectedIndex];
+      if (!stage || !slide) return;
+      const metrics = canvasMetricsOf(project.settings);
+      const label = videoMimeLabel(format);
 
-    exportLockRef.current = true;
-    setExporting({ kind: 'mp4', current: 1, total: 1 });
-    try {
-      const dataUrl = await stage.renderSlideMp4(selectedIndex);
-      const fileName = slideMp4FileName(selectedIndex);
-      const result = await saveMp4File(fileName, dataUrl);
-      if (result.saved) {
-        pushToast(
-          result.path
-            ? `Exported ${fileName} (1080 × 1350, 5s MP4) to ${result.path}`
-            : `Exported ${fileName} (1080 × 1350, 5s MP4).`,
-          'success',
-        );
-      } else if (result.canceled) {
-        pushToast('Export canceled.', 'info');
+      exportLockRef.current = true;
+      setExporting({ kind: 'mp4', current: 1, total: 1 });
+      try {
+        const dataUrl = await stage.renderSlideVideo(selectedIndex, { format });
+        const fileName = slideVideoFileName(selectedIndex, format);
+        const result = await saveVideoFile(fileName, dataUrl, format);
+        if (result.saved) {
+          const summary = videoExportSummary(slide, format, metrics.width, metrics.height);
+          pushToast(
+            result.path
+              ? `Exported ${fileName} (${summary}) to ${result.path}`
+              : `Exported ${fileName} (${summary}).`,
+            'success',
+          );
+        } else if (result.canceled) {
+          pushToast('Export canceled.', 'info');
+        }
+      } catch (error) {
+        pushToast(`Could not export the ${label}: ${errorMessage(error)}`, 'error');
+      } finally {
+        exportLockRef.current = false;
+        setExporting(null);
       }
-    } catch (error) {
-      pushToast(`Could not export the MP4: ${errorMessage(error)}`, 'error');
-    } finally {
-      exportLockRef.current = false;
-      setExporting(null);
-    }
-  }, [project.slides, pushToast, selectedIndex]);
+    },
+    [project.settings, project.slides, pushToast, selectedIndex],
+  );
+
+  const handleExportCarouselVideo = useCallback(
+    async (format: VideoFormat, durationMs: number) => {
+      if (exportLockRef.current) return;
+      const stage = stageRef.current;
+      const slideTotal = project.slides.length;
+      if (!stage || slideTotal === 0) return;
+      const metrics = canvasMetricsOf(project.settings);
+      const label = videoMimeLabel(format);
+
+      exportLockRef.current = true;
+      setExporting({ kind: 'carousel-video', current: 1, total: slideTotal });
+      try {
+        const dataUrl = await stage.renderCarouselVideo({ format, durationMs });
+        const fileName = carouselVideoFileName(format);
+        const result = await saveVideoFile(fileName, dataUrl, format);
+        if (result.saved) {
+          const summary = `${metrics.width} × ${metrics.height}, ${formatSecondsLabel(durationMs / 1000)} ${label}, ${slideTotal} slide${slideTotal === 1 ? '' : 's'}`;
+          pushToast(
+            result.path
+              ? `Exported ${fileName} (${summary}) to ${result.path}`
+              : `Exported ${fileName} (${summary}).`,
+            'success',
+          );
+        } else if (result.canceled) {
+          pushToast('Export canceled.', 'info');
+        }
+      } catch (error) {
+        pushToast(`Could not export the carousel ${label}: ${errorMessage(error)}`, 'error');
+      } finally {
+        exportLockRef.current = false;
+        setExporting(null);
+      }
+    },
+    [project.settings, project.slides.length, pushToast],
+  );
 
   const handleExportCarousel = useCallback(async () => {
     if (exportLockRef.current) return;
@@ -723,17 +818,22 @@ export default function App() {
       <Toolbar
         projectName={project.name}
         slideCount={project.slides.length}
+        canvasFormat={canvasFormatOf(project.settings)}
         exporting={exporting}
         onProjectNameChange={handleProjectNameChange}
+        onCanvasFormatChange={handleCanvasFormatChange}
         onNewProject={() => setNewProjectOpen(true)}
         onExportSlide={() => {
           void handleExportSlide();
         }}
-        onExportMp4={() => {
-          void handleExportMp4();
+        onExportVideo={(format) => {
+          void handleExportVideo(format);
         }}
         onExportCarousel={() => {
           void handleExportCarousel();
+        }}
+        onExportCarouselVideo={(format, durationMs) => {
+          void handleExportCarouselVideo(format, durationMs);
         }}
         onSaveProject={() => {
           void handleSaveProject();
@@ -775,6 +875,7 @@ export default function App() {
           selectedLayerId={selectedLayerId}
           index={selectedIndex}
           total={project.slides.length}
+          canvasFormat={canvasFormatOf(project.settings)}
           onChange={handleSlideChange}
           onPatchTextLayer={handlePatchTextLayer}
           onResetTextLayer={handleResetTextLayer}
@@ -805,7 +906,7 @@ export default function App() {
         onLoadDemo={handleLoadDemoProject}
       />
 
-      {/* Off-screen 4:5 render target for PNG and MP4 exports */}
+      {/* Off-screen preset render target (1080×1080 or 1080×1350) for PNG/video exports */}
       <ExportStage ref={stageRef} project={project} />
 
       <Toasts toasts={toasts} onDismiss={dismissToast} />

@@ -102,6 +102,93 @@ describe('normalizeProject', () => {
     expect('videoVolume' in project.slides[3]).toBe(false);
   });
 
+  it('normalises canvasFormat presets and keeps vertical implicit', () => {
+    const square = normalizeProject({
+      slides: [{ type: 'cover' }],
+      settings: { canvasFormat: 'square' },
+    });
+    expect(square.settings.canvasFormat).toBe('square');
+
+    const aliased = normalizeProject({
+      slides: [{ type: 'cover' }],
+      settings: { canvas_format: '1080x1080' },
+    });
+    expect(aliased.settings.canvasFormat).toBe('square');
+
+    for (const settings of [
+      {},
+      { canvasFormat: 'vertical' },
+      { canvasFormat: 'portrait' },
+      { canvasFormat: 'bogus' },
+      { canvasFormat: 42 },
+    ]) {
+      const project = normalizeProject({ slides: [{ type: 'cover' }], settings });
+      expect('canvasFormat' in project.settings).toBe(false);
+    }
+
+    const roundTrip = normalizeProject(JSON.parse(JSON.stringify(square)));
+    expect(roundTrip).toEqual(square);
+  });
+
+  it('normalises per-slide videoEdit values and drops invalid or empty edits', () => {
+    const project = normalizeProject({
+      slides: [
+        {
+          type: 'cover',
+          videoEdit: {
+            trimStart: '2',
+            trimEnd: 15,
+            speed: 1.5,
+            fit: 'crop',
+            zoom: 8,
+            panX: -999,
+            panY: 12.34,
+            fadeIn: 0.5,
+            fadeOut: 99,
+            loopMode: 'pingpong',
+            fps: '60',
+            audioDataUrl: 'data:audio/wav;base64,AAAA',
+            audioName: '  track.wav ',
+          },
+        },
+        {
+          type: 'showcase',
+          video_edit: { trim_start: 1, trim_end: 4, outputFps: 24 },
+        },
+        { type: 'editorial', videoEdit: { speed: 3, fps: 25, fit: 'stretch' } },
+        { type: 'featured', videoEdit: { audioName: 'orphan.mp3' } },
+        { type: 'top5', videoEdit: [] },
+      ],
+    });
+
+    expect(project.slides[0].videoEdit).toEqual({
+      trimStart: 2,
+      trimEnd: 15,
+      speed: 1.5,
+      fit: 'fill',
+      zoom: 3,
+      panX: -50,
+      panY: 12.3,
+      fadeIn: 0.5,
+      fadeOut: 30,
+      loopMode: 'boomerang',
+      fps: 60,
+      audioDataUrl: 'data:audio/wav;base64,AAAA',
+      audioName: 'track.wav',
+    });
+    expect(project.slides[1].videoEdit).toEqual({
+      trimStart: 1,
+      trimEnd: 4,
+      fps: 24,
+    });
+    for (const slide of project.slides.slice(2)) {
+      expect('videoEdit' in slide).toBe(false);
+    }
+
+    const roundTrip = normalizeProject(JSON.parse(JSON.stringify(project)));
+    expect(roundTrip).toEqual(project);
+  });
+
   it('keeps an explicitly blank year while defaulting a missing year', () => {
     const blank = normalizeProject({ slides: [{ type: 'cover' }], settings: { year: '' } });
     expect(blank.settings.year).toBe('');

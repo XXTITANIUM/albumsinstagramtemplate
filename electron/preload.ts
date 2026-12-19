@@ -6,6 +6,8 @@ const albumsAPI = {
     ipcRenderer.invoke('file:save-png', payload),
   saveMp4: (payload: { defaultName: string; dataUrl: string }) =>
     ipcRenderer.invoke('file:save-mp4', payload),
+  saveVideo: (payload: { defaultName: string; dataUrl: string; format: 'mp4' | 'webm' }) =>
+    ipcRenderer.invoke('file:save-video', payload),
   savePngSequence: (payload: { files: Array<{ name: string; dataUrl: string }> }) =>
     ipcRenderer.invoke('file:save-png-sequence', payload),
   saveProject: (payload: { defaultName: string; content: string }) =>

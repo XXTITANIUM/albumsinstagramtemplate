@@ -1,11 +1,8 @@
 import { useElementSize } from '../hooks/useElementSize';
+import { canvasMetricsOf } from '../lib/canvas';
 import { TEMPLATE_INFO } from '../lib/style';
 import { padIndex } from '../lib/utils';
-import {
-  CANVAS_HEIGHT,
-  CANVAS_WIDTH,
-  type Project,
-} from '../types/project';
+import type { Project } from '../types/project';
 import { SlideCanvas } from './slides/SlideCanvas';
 
 interface WorkspaceProps {
@@ -18,7 +15,7 @@ interface WorkspaceProps {
 }
 
 /**
- * Centre workspace: the active 1080×1350 (4:5) slide is scaled to fit the available
+ * Centre workspace: the active slide (1080×1080 square or 1080×1350 vertical) is scaled to fit the available
  * space while remaining responsive (max-width: 100%). Arrows / pagination dots are
  * clickable to move through the deck and text layers can be selected and dragged
  * directly on the canvas with snapping guides.
@@ -33,6 +30,7 @@ export function Workspace({
 }: WorkspaceProps) {
   const [stageRef, size] = useElementSize<HTMLDivElement>();
   const { slides, settings } = project;
+  const metrics = canvasMetricsOf(settings);
   const safeIndex = Math.min(Math.max(0, selectedIndex), slides.length - 1);
   const slide = slides[safeIndex];
 
@@ -40,8 +38,8 @@ export function Workspace({
     size.width > 0 && size.height > 0
       ? Math.min(
           1,
-          Math.max(0.1, (size.width - 88) / CANVAS_WIDTH),
-          Math.max(0.1, (size.height - 104) / CANVAS_HEIGHT),
+          Math.max(0.1, (size.width - 88) / metrics.width),
+          Math.max(0.1, (size.height - 104) / metrics.height),
         )
       : 0;
 
@@ -59,8 +57,8 @@ export function Workspace({
           <div
             className="relative shrink-0 animate-fade-in"
             style={{
-              width: CANVAS_WIDTH * scale,
-              height: CANVAS_HEIGHT * scale,
+              width: metrics.width * scale,
+              height: metrics.height * scale,
               maxWidth: '100%',
               maxHeight: '100%',
             }}
@@ -69,8 +67,8 @@ export function Workspace({
             <div
               className="absolute left-0 top-0 origin-top-left overflow-hidden rounded-[3px] shadow-canvas"
               style={{
-                width: CANVAS_WIDTH,
-                height: CANVAS_HEIGHT,
+                width: metrics.width,
+                height: metrics.height,
                 transform: `scale(${scale})`,
               }}
             >
@@ -101,7 +99,7 @@ export function Workspace({
             <span className="text-slate-700">·</span>
             <span className="truncate">{slide ? TEMPLATE_INFO[slide.type].label : ''}</span>
             <span className="hidden text-slate-700 sm:inline">·</span>
-            <span className="hidden whitespace-nowrap sm:inline">1080 × 1350 px</span>
+            <span className="hidden whitespace-nowrap sm:inline">{metrics.preset.dimensions} px</span>
             {selectedLayerId ? (
               <>
                 <span className="hidden text-slate-700 sm:inline">·</span>

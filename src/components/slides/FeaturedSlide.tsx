@@ -1,7 +1,8 @@
+import { canvasMetricsOf } from '../../lib/canvas';
 import { FEATURED_LAYOUT, findTextLayer, type ResolvedTextLayer } from '../../lib/textLayers';
 import { bodyFontStack } from '../../lib/typography';
 import { withAlpha } from '../../lib/style';
-import { CANVAS_HEIGHT, type FeaturedSlide as FeaturedSlideModel, type ProjectSettings } from '../../types/project';
+import type { FeaturedSlide as FeaturedSlideModel, ProjectSettings } from '../../types/project';
 import { TextLayer } from './TextLayer';
 import { CoverPlaceholder, EmptyPhotoBackdrop, FullBleedPhoto, MetadataRow } from './shared';
 
@@ -28,6 +29,11 @@ export function FeaturedSlide({
   const artistLayer = findTextLayer(layers, 'artist');
   const titleLayer = findTextLayer(layers, 'title');
   const metadataLayer = findTextLayer(layers, 'metadata');
+  const metrics = canvasMetricsOf(settings);
+  const coverSize = Math.round(FEATURED_LAYOUT.coverSize * metrics.ratio);
+  const coverTop = Math.round(
+    metrics.height - FEATURED_LAYOUT.barBottom * metrics.ratio - coverSize,
+  );
 
   return (
     <>
@@ -38,6 +44,7 @@ export function FeaturedSlide({
           src={backgroundImage}
           videoSound={videoSound}
           videoVolume={videoVolume}
+          videoEdit={slide.videoEdit}
           style={{ filter: 'grayscale(1) contrast(1.08) brightness(0.84)' }}
         />
       ) : (
@@ -64,9 +71,9 @@ export function FeaturedSlide({
         className="absolute z-10 overflow-hidden"
         style={{
           left: FEATURED_LAYOUT.sideLeft,
-          top: CANVAS_HEIGHT - FEATURED_LAYOUT.barBottom - FEATURED_LAYOUT.coverSize,
-          width: FEATURED_LAYOUT.coverSize,
-          height: FEATURED_LAYOUT.coverSize,
+          top: coverTop,
+          width: coverSize,
+          height: coverSize,
           borderRadius: 8,
           border: '2px solid rgba(255,255,255,0.9)',
           backgroundColor: '#11131C',
