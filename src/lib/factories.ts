@@ -13,6 +13,7 @@ import {
   type Top5Slide,
 } from '../types/project';
 import { DEFAULT_ACCENT, DEFAULT_BRAND, DEFAULT_YEAR } from './style';
+import { DEFAULT_BODY_FONT, DEFAULT_HEADLINE_FONT } from './typography';
 import { clamp } from './utils';
 
 export function makeId(prefix = 'id'): string {
@@ -28,6 +29,8 @@ export function defaultSettings(): ProjectSettings {
     year: DEFAULT_YEAR,
     brandName: DEFAULT_BRAND,
     accentColor: DEFAULT_ACCENT,
+    headlineFont: DEFAULT_HEADLINE_FONT,
+    bodyFont: DEFAULT_BODY_FONT,
   };
 }
 

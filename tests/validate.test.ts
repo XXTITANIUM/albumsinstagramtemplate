@@ -31,6 +31,8 @@ describe('normalizeProject', () => {
       year: '2026',
       brandName: 'THE ALBUMS COLLECTOR',
       accentColor: '#6C5CE7',
+      headlineFont: 'Anton',
+      bodyFont: 'Inter',
     });
     const slide = project.slides[0];
     expect(slide).toMatchObject({
@@ -42,12 +44,62 @@ describe('normalizeProject', () => {
     expect(slide.id.length).toBeGreaterThan(0);
   });
 
-  it('normalises settings (brand casing, short hex, year numbers)', () => {
+  it('normalises settings (brand casing, short hex, year numbers, fonts)', () => {
     const project = normalizeProject({
       slides: [{ type: 'cover' }],
-      settings: { year: 2027, brandName: '  the albums club ', accentColor: '#f0f' },
+      settings: {
+        year: 2027,
+        brandName: '  the albums club ',
+        accentColor: '#f0f',
+        headlineFont: '  playfair display ',
+        bodyFont: 'dm sans',
+      },
     });
-    expect(project.settings).toEqual({ year: '2027', brandName: 'THE ALBUMS CLUB', accentColor: '#FF00FF' });
+    expect(project.settings).toEqual({
+      year: '2027',
+      brandName: 'THE ALBUMS CLUB',
+      accentColor: '#FF00FF',
+      headlineFont: 'Playfair Display',
+      bodyFont: 'DM Sans',
+    });
+  });
+
+  it('falls back for unknown or malformed font choices', () => {
+    const unknown = normalizeProject({
+      slides: [{ type: 'cover' }],
+      settings: { headlineFont: 'Comic Sans MS', bodyFont: 42 },
+    });
+    expect(unknown.settings.headlineFont).toBe('Anton');
+    expect(unknown.settings.bodyFont).toBe('Inter');
+
+    const aliases = normalizeProject({
+      slides: [{ type: 'cover' }],
+      settings: { headline_font: 'bebas neue', body_font: 'space grotesk' },
+    });
+    expect(aliases.settings.headlineFont).toBe('Bebas Neue');
+    expect(aliases.settings.bodyFont).toBe('Space Grotesk');
+  });
+
+  it('normalises per-slide video sound settings without adding them to old slides', () => {
+    const project = normalizeProject({
+      slides: [
+        {
+          type: 'cover',
+          backgroundImage: 'data:video/webm;base64,AAAA',
+          videoSound: 'true',
+          videoVolume: '1.7',
+        },
+        { type: 'showcase', videoSound: false, videoVolume: '0.35' },
+        { type: 'editorial', backgroundImage: 'data:video/webm;base64,AAAA' },
+        { type: 'featured', videoSound: 'nonsense', videoVolume: 'loud' },
+      ],
+    });
+    expect(project.slides[0]).toMatchObject({ videoSound: true, videoVolume: 1 });
+    expect(project.slides[1]).toMatchObject({ videoSound: false, videoVolume: 0.35 });
+    expect('videoSound' in project.slides[2]).toBe(false);
+    expect('videoVolume' in project.slides[2]).toBe(false);
+    expect('videoSound' in project.slides[3]).toBe(false);
+    expect('videoVolume' in project.slides[3]).toBe(false);
   });
 
   it('keeps an explicitly blank year while defaulting a missing year', () => {

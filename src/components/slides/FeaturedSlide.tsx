@@ -1,3 +1,4 @@
+import { bodyFontStack } from '../../lib/typography';
 import { withAlpha } from '../../lib/style';
 import type { FeaturedSlide as FeaturedSlideModel, ProjectSettings } from '../../types/project';
 import { CoverPlaceholder, EmptyPhotoBackdrop, FullBleedPhoto, MetadataRow } from './shared';
@@ -5,13 +6,19 @@ import { CoverPlaceholder, EmptyPhotoBackdrop, FullBleedPhoto, MetadataRow } fro
 interface FeaturedSlideProps {
   slide: FeaturedSlideModel;
   settings: ProjectSettings;
+  videoSound?: boolean;
+  videoVolume?: number;
 }
 
-const INTER = 'Inter, system-ui, sans-serif';
-
-/** 4. Featured hero — full-bleed monochrome band photo with bottom info bar + score pills. */
-export function FeaturedSlide({ slide, settings }: FeaturedSlideProps) {
+/** 4. Featured hero - full-bleed monochrome band photo with bottom info bar + score pills. */
+export function FeaturedSlide({
+  slide,
+  settings,
+  videoSound = false,
+  videoVolume = 1,
+}: FeaturedSlideProps) {
   const accent = settings.accentColor;
+  const bodyFont = bodyFontStack(settings.bodyFont);
   const backgroundImage = slide.backgroundImage?.trim() || undefined;
   const coverImage = slide.coverImage?.trim() || undefined;
   const artist = slide.artist.trim().toUpperCase() || 'ARTIST NAME';
@@ -25,10 +32,12 @@ export function FeaturedSlide({ slide, settings }: FeaturedSlideProps) {
       {backgroundImage ? (
         <FullBleedPhoto
           src={backgroundImage}
+          videoSound={videoSound}
+          videoVolume={videoVolume}
           style={{ filter: 'grayscale(1) contrast(1.08) brightness(0.84)' }}
         />
       ) : (
-        <EmptyPhotoBackdrop variant="featured" accentColor={accent} />
+        <EmptyPhotoBackdrop variant="featured" accentColor={accent} fontFamily={bodyFont} />
       )}
 
       {/* Dark top wash for the chrome + deep bottom fade for the info bar */}
@@ -71,7 +80,7 @@ export function FeaturedSlide({ slide, settings }: FeaturedSlideProps) {
               style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
             />
           ) : (
-            <CoverPlaceholder variant="compact" seed={2} />
+            <CoverPlaceholder variant="compact" seed={2} fontFamily={bodyFont} />
           )}
         </div>
 
@@ -79,7 +88,7 @@ export function FeaturedSlide({ slide, settings }: FeaturedSlideProps) {
         <div style={{ flex: 1, minWidth: 0, paddingBottom: 2 }}>
           <div
             style={{
-              fontFamily: INTER,
+              fontFamily: bodyFont,
               fontWeight: 800,
               fontSize: 28,
               lineHeight: 1.14,
@@ -94,7 +103,7 @@ export function FeaturedSlide({ slide, settings }: FeaturedSlideProps) {
           <div
             style={{
               marginTop: 6,
-              fontFamily: INTER,
+              fontFamily: bodyFont,
               fontWeight: 800,
               fontSize: titleFontSize,
               lineHeight: 1.06,
@@ -114,6 +123,7 @@ export function FeaturedSlide({ slide, settings }: FeaturedSlideProps) {
             fontSize={17}
             badgeFontSize={15}
             gap={9}
+            fontFamily={bodyFont}
             style={{ marginTop: 14 }}
           />
         </div>

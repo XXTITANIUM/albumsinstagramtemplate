@@ -84,6 +84,58 @@ describe('SlideCanvas chrome', () => {
     expect(html).not.toContain('2026');
   });
 
+  it('applies the selected headline and body fonts across the slide', () => {
+    const custom = {
+      headlineFont: 'Playfair Display' as const,
+      bodyFont: 'DM Sans' as const,
+    };
+    for (const [index, slide] of demo.slides.entries()) {
+      const html = render(slide, index, custom);
+      expect(html).toContain('Playfair Display');
+      expect(html).toContain('DM Sans');
+      expect(html).not.toContain('Anton, Impact');
+    }
+
+    const oswald = render(demo.slides[0], 0, { headlineFont: 'Oswald' });
+    expect(oswald).toContain('Oswald');
+    expect(oswald).toContain('font-weight:600');
+  });
+
+  it('keeps slide videos muted unless the workspace explicitly allows sound', () => {
+    const video = 'data:video/webm;base64,GkXfo0AgQoaBAUL3gQFC8oEE';
+    const slide = {
+      ...byType('cover'),
+      backgroundImage: video,
+      videoSound: true,
+      videoVolume: 0.4,
+    };
+
+    const thumbnail = render(slide, 0);
+    expect(thumbnail).toMatch(/<video[^>]*muted=""/);
+
+    const preview = renderToStaticMarkup(
+      <SlideCanvas
+        slide={slide}
+        settings={settings}
+        index={0}
+        total={demo.slides.length}
+        allowVideoSound
+      />,
+    );
+    expect(preview).not.toMatch(/<video[^>]*muted=""/);
+
+    const optedOut = renderToStaticMarkup(
+      <SlideCanvas
+        slide={{ ...slide, videoSound: false }}
+        settings={settings}
+        index={0}
+        total={demo.slides.length}
+        allowVideoSound
+      />,
+    );
+    expect(optedOut).toMatch(/<video[^>]*muted=""/);
+  });
+
   it('uses the project name as the top-right kicker and strips a trailing year', () => {
     expect(chromeKicker('Year in Review 2026')).toBe('YEAR IN REVIEW');
     expect(chromeKicker('Best of 2026')).toBe('BEST OF');

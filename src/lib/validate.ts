@@ -15,6 +15,7 @@ import {
   DEFAULT_YEAR,
   normalizeHexColor,
 } from './style';
+import { normalizeBodyFont, normalizeHeadlineFont } from './typography';
 import { clamp } from './utils';
 
 export class ProjectValidationError extends Error {
@@ -84,6 +85,29 @@ function normalizeWatermark(value: unknown, fallback: number): number {
   return Math.round(clamp(number, 0, 0.6) * 1000) / 1000;
 }
 
+function normalizeBoolean(value: unknown): boolean | undefined {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') {
+    if (value === 1) return true;
+    if (value === 0) return false;
+    return undefined;
+  }
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1' || normalized === 'on') return true;
+    if (normalized === 'false' || normalized === '0' || normalized === 'off') return false;
+  }
+  return undefined;
+}
+
+function normalizeVideoVolume(value: unknown): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value === 'string' && value.trim() === '') return undefined;
+  const number = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(number)) return undefined;
+  return Math.round(clamp(number, 0, 1) * 100) / 100;
+}
+
 function normalizeSettings(raw: unknown): ProjectSettings {
   const record = isRecord(raw) ? raw : {};
   const rawYear = asString(record.year);
@@ -92,6 +116,8 @@ function normalizeSettings(raw: unknown): ProjectSettings {
     year: rawYear === undefined ? DEFAULT_YEAR : rawYear.trim().slice(0, 12),
     brandName: cleanText(record.brandName, DEFAULT_BRAND, 48).toUpperCase(),
     accentColor: normalizeHexColor(record.accentColor, DEFAULT_ACCENT),
+    headlineFont: normalizeHeadlineFont(record.headlineFont ?? record.headline_font),
+    bodyFont: normalizeBodyFont(record.bodyFont ?? record.body_font),
   };
 }
 
@@ -200,7 +226,15 @@ function normalizeSlide(raw: unknown, index: number, usedIds: Set<string>): Slid
     }
   })();
 
-  return slide;
+  // Preserve explicit per-slide video sound settings while keeping older project
+  // files (which omit them) byte-for-byte equivalent after normalisation.
+  const videoSound = normalizeBoolean(raw.videoSound ?? raw.video_sound);
+  const videoVolume = normalizeVideoVolume(raw.videoVolume ?? raw.video_volume);
+  return {
+    ...slide,
+    ...(videoSound !== undefined ? { videoSound } : {}),
+    ...(videoVolume !== undefined ? { videoVolume } : {}),
+  };
 }
 
 /** Validate and normalise arbitrary parsed JSON into a usable project. */

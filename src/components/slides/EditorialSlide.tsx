@@ -1,3 +1,8 @@
+import {
+  bodyFontStack,
+  headlineFontStack,
+  headlineFontWeight,
+} from '../../lib/typography';
 import { brandWords, splitLines } from '../../lib/utils';
 import type { EditorialSlide as EditorialSlideModel, ProjectSettings } from '../../types/project';
 import { fitHeadlineFontSize } from './fit';
@@ -6,9 +11,9 @@ import { EmptyPhotoBackdrop, FullBleedPhoto } from './shared';
 interface EditorialSlideProps {
   slide: EditorialSlideModel;
   settings: ProjectSettings;
+  videoSound?: boolean;
+  videoVolume?: number;
 }
-
-const INTER = 'Inter, system-ui, sans-serif';
 
 const TEXT_LEFT = 72;
 const TEXT_RIGHT = 72;
@@ -18,8 +23,16 @@ const MAX_HEADLINE_HEIGHT = 300;
 const HORIZONTAL_SCALE = 0.9;
 
 /** 3. Editorial portrait / new release slide with full-bleed photo and footer branding. */
-export function EditorialSlide({ slide, settings }: EditorialSlideProps) {
+export function EditorialSlide({
+  slide,
+  settings,
+  videoSound = false,
+  videoVolume = 1,
+}: EditorialSlideProps) {
   const accent = settings.accentColor;
+  const bodyFont = bodyFontStack(settings.bodyFont);
+  const headlineFont = headlineFontStack(settings.headlineFont);
+  const headlineWeight = headlineFontWeight(settings.headlineFont);
   const backgroundImage = slide.backgroundImage?.trim() || undefined;
   const dateLabel = slide.dateLabel.trim().toUpperCase() || 'WEEK 50 · FRIDAY, DECEMBER 11';
   const sourceLines = splitLines(slide.headline);
@@ -33,6 +46,7 @@ export function EditorialSlide({ slide, settings }: EditorialSlideProps) {
     maxFontSize: 180,
     lineHeight: 0.92,
     trackingEm: -0.012,
+    fontFamily: settings.headlineFont,
   });
 
   const brand = brandWords(settings.brandName);
@@ -42,9 +56,9 @@ export function EditorialSlide({ slide, settings }: EditorialSlideProps) {
       <div className="absolute inset-0" style={{ backgroundColor: '#07080D' }} />
 
       {backgroundImage ? (
-        <FullBleedPhoto src={backgroundImage} />
+        <FullBleedPhoto src={backgroundImage} videoSound={videoSound} videoVolume={videoVolume} />
       ) : (
-        <EmptyPhotoBackdrop variant="editorial" accentColor={accent} />
+        <EmptyPhotoBackdrop variant="editorial" accentColor={accent} fontFamily={bodyFont} />
       )}
 
       {/* Top wash keeps the standard chrome legible over any photo */}
@@ -83,7 +97,7 @@ export function EditorialSlide({ slide, settings }: EditorialSlideProps) {
           />
           <span
             style={{
-              fontFamily: INTER,
+              fontFamily: bodyFont,
               fontWeight: 700,
               fontSize: 22,
               lineHeight: 1.25,
@@ -102,8 +116,8 @@ export function EditorialSlide({ slide, settings }: EditorialSlideProps) {
             width: TEXT_WIDTH / HORIZONTAL_SCALE,
             transform: `scaleX(${HORIZONTAL_SCALE})`,
             transformOrigin: 'top left',
-            fontFamily: 'Anton, Impact, "Arial Narrow", sans-serif',
-            fontWeight: 400,
+            fontFamily: headlineFont,
+            fontWeight: headlineWeight,
             fontSize,
             lineHeight: 0.92,
             letterSpacing: '-0.012em',
@@ -126,7 +140,7 @@ export function EditorialSlide({ slide, settings }: EditorialSlideProps) {
           left: 60,
           right: 60,
           bottom: 72,
-          fontFamily: INTER,
+          fontFamily: bodyFont,
           fontWeight: 800,
           fontSize: 20,
           lineHeight: 1.2,

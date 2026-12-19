@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronUp, Disc3, Info, Plus, Trash2 } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { createTop5Item } from '../lib/factories';
+import { isVideoSrc } from '../lib/media';
 import { TEMPLATE_INFO } from '../lib/style';
 import { cn, padIndex } from '../lib/utils';
 import {
@@ -86,6 +87,37 @@ function WatermarkControl({ value, defaultValue, label, description, onChange }:
   );
 }
 
+interface VideoSoundControlProps {
+  sound: boolean;
+  volume: number;
+  onChange: (patch: { videoSound?: boolean; videoVolume?: number }) => void;
+}
+
+/** Per-slide audio controls shown when the backdrop field holds a video. */
+function VideoSoundControl({ sound, volume, onChange }: VideoSoundControlProps) {
+  return (
+    <div className="space-y-4 rounded-xl border border-white/[0.07] bg-white/[0.022] p-3.5">
+      <Toggle
+        checked={sound}
+        label="Play video with sound"
+        description="Unmutes this slide's looping video in the live workspace preview. Thumbnails, template previews and PNG exports stay silent."
+        onChange={(videoSound) => onChange({ videoSound })}
+      />
+      {sound ? (
+        <RangeField
+          label="Video volume"
+          value={volume}
+          min={0}
+          max={1}
+          step={0.05}
+          display={`${Math.round(volume * 100)}%`}
+          onChange={(next) => onChange({ videoVolume: Math.round(next * 100) / 100 })}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function hintText(text: string) {
   return <p className="text-[11px] leading-relaxed text-slate-500">{text}</p>;
 }
@@ -127,6 +159,13 @@ function CoverEditor({
           onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
           onError={onError}
         />
+        {isVideoSrc(slide.backgroundImage) ? (
+          <VideoSoundControl
+            sound={Boolean(slide.videoSound)}
+            volume={slide.videoVolume ?? 1}
+            onChange={(patch) => onChange({ ...slide, ...patch })}
+          />
+        ) : null}
         {slide.backgroundImage ? (
           <RangeField
             label="Backdrop opacity"
@@ -196,6 +235,13 @@ function ShowcaseEditor({
           onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
           onError={onError}
         />
+        {isVideoSrc(slide.backgroundImage) ? (
+          <VideoSoundControl
+            sound={Boolean(slide.videoSound)}
+            volume={slide.videoVolume ?? 1}
+            onChange={(patch) => onChange({ ...slide, ...patch })}
+          />
+        ) : null}
         <WatermarkControl
           value={slide.watermarkOpacity ?? 0.16}
           defaultValue={0.16}
@@ -229,6 +275,13 @@ function EditorialEditor({
           onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
           onError={onError}
         />
+        {isVideoSrc(slide.backgroundImage) ? (
+          <VideoSoundControl
+            sound={Boolean(slide.videoSound)}
+            volume={slide.videoVolume ?? 1}
+            onChange={(patch) => onChange({ ...slide, ...patch })}
+          />
+        ) : null}
       </InspectorSection>
 
       <InspectorSection title="Story">
@@ -281,6 +334,13 @@ function FeaturedEditor({
           onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
           onError={onError}
         />
+        {isVideoSrc(slide.backgroundImage) ? (
+          <VideoSoundControl
+            sound={Boolean(slide.videoSound)}
+            volume={slide.videoVolume ?? 1}
+            onChange={(patch) => onChange({ ...slide, ...patch })}
+          />
+        ) : null}
         <ImageDropzone
           title={slide.coverImage ? 'Replace cover thumbnail' : 'Drop the cover thumbnail'}
           description="Shown bottom-left with a thin white border"
@@ -413,6 +473,13 @@ function Top5Editor({
           onChange={(backgroundImage) => onChange({ ...slide, backgroundImage })}
           onError={onError}
         />
+        {isVideoSrc(slide.backgroundImage) ? (
+          <VideoSoundControl
+            sound={Boolean(slide.videoSound)}
+            volume={slide.videoVolume ?? 1}
+            onChange={(patch) => onChange({ ...slide, ...patch })}
+          />
+        ) : null}
         <WatermarkControl
           value={slide.watermarkOpacity ?? 0.12}
           defaultValue={0.12}

@@ -1,5 +1,5 @@
 import { toCanvas } from 'html-to-image';
-import { CANVAS_HEIGHT, CANVAS_WIDTH } from '../types/project';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, type ProjectSettings } from '../types/project';
 import { getFontEmbedCss, waitForFonts } from './fonts';
 import { padIndex } from './utils';
 
@@ -183,16 +183,22 @@ async function waitForMedia(root: HTMLElement, timeoutMs = 30_000): Promise<void
  * crisp text and artwork, then downsampled into a fixed 1080×1080 canvas so
  * PNG downloads match the Instagram 1:1 post size on every machine.
  *
- * Fonts are embedded as data URLs in the generated SVG stylesheet so Anton and Inter
- * render identically in the exported PNG, fully offline.
+ * Fonts are embedded as data URLs in the generated SVG stylesheet using the
+ * project's selected headline and body families, so exports render identically
+ * in the PNG, fully offline.
  */
-export async function renderSlideToPng(node: HTMLElement): Promise<string> {
-  await waitForFonts();
+export async function renderSlideToPng(
+  node: HTMLElement,
+  typography?: Pick<ProjectSettings, 'headlineFont' | 'bodyFont'>,
+): Promise<string> {
+  const headlineFont = typography?.headlineFont;
+  const bodyFont = typography?.bodyFont;
+  await waitForFonts(headlineFont, bodyFont);
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     await document.fonts.ready;
   }
   await waitForMedia(node);
-  const fontEmbedCSS = await getFontEmbedCss();
+  const fontEmbedCSS = await getFontEmbedCss(headlineFont, bodyFont);
 
   // Give layout and font metrics a beat to settle before cloning the DOM.
   await nextFrame();

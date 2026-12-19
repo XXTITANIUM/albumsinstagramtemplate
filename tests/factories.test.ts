@@ -51,7 +51,13 @@ describe('slide factories', () => {
   });
 
   it('creates a blank single-slide project that keeps the supplied visual settings', () => {
-    const settings = { year: '2027', brandName: 'THE ALBUMS CLUB', accentColor: '#22CFE6' };
+    const settings = {
+      year: '2027',
+      brandName: 'THE ALBUMS CLUB',
+      accentColor: '#22CFE6',
+      headlineFont: 'Playfair Display',
+      bodyFont: 'DM Sans',
+    } as const;
     const project = createBlankProject(settings);
     expect(project.name).toBe('Untitled project');
     expect(project.settings).toEqual(settings);
@@ -111,6 +117,8 @@ describe('demo project', () => {
       year: '2026',
       brandName: 'THE ALBUMS COLLECTOR',
       accentColor: '#6C5CE7',
+      headlineFont: 'Anton',
+      bodyFont: 'Inter',
     });
     const top5 = project.slides.find((slide): slide is Top5Slide => slide.type === 'top5');
     expect(top5?.items.map((item) => item.projection)).toEqual([93, 84, 78, 61, 34]);

@@ -1,4 +1,5 @@
 import { withAlpha } from '../../lib/style';
+import { headlineFontStack, headlineFontWeight } from '../../lib/typography';
 import { splitLines } from '../../lib/utils';
 import type { CoverSlide as CoverSlideModel, ProjectSettings } from '../../types/project';
 import { fitHeadlineFontSize } from './fit';
@@ -7,6 +8,8 @@ import { WatermarkLayer } from './shared';
 interface CoverSlideProps {
   slide: CoverSlideModel;
   settings: ProjectSettings;
+  videoSound?: boolean;
+  videoVolume?: number;
 }
 
 const TEXT_LEFT = 120;
@@ -15,8 +18,13 @@ const TEXT_WIDTH = 888;
 const TEXT_HEIGHT = 820;
 const HORIZONTAL_SCALE = 0.9;
 
-/** 1. Cover / title slide — oversized stacked Anton headline over a near-black arc backdrop. */
-export function CoverSlide({ slide, settings }: CoverSlideProps) {
+/** 1. Cover / title slide - oversized stacked display headline over a near-black arc backdrop. */
+export function CoverSlide({
+  slide,
+  settings,
+  videoSound = false,
+  videoVolume = 1,
+}: CoverSlideProps) {
   const accent = settings.accentColor;
   const sourceLines = splitLines(slide.headline);
   const lines = (sourceLines.length > 0 ? sourceLines : ['YOUR HEADLINE']).map((line) => line.toUpperCase());
@@ -28,6 +36,7 @@ export function CoverSlide({ slide, settings }: CoverSlideProps) {
     maxFontSize: 280,
     lineHeight: 0.92,
     trackingEm: -0.012,
+    fontFamily: settings.headlineFont,
   });
 
   return (
@@ -41,6 +50,8 @@ export function CoverSlide({ slide, settings }: CoverSlideProps) {
             opacity={watermarkOpacity}
             blur={10}
             scale={1.08}
+            videoSound={videoSound}
+            videoVolume={videoVolume}
           />
           <div
             className="absolute inset-0"
@@ -102,8 +113,8 @@ export function CoverSlide({ slide, settings }: CoverSlideProps) {
             width: TEXT_WIDTH / HORIZONTAL_SCALE,
             transform: `scaleX(${HORIZONTAL_SCALE})`,
             transformOrigin: 'top left',
-            fontFamily: 'Anton, Impact, "Arial Narrow", sans-serif',
-            fontWeight: 400,
+            fontFamily: headlineFontStack(settings.headlineFont),
+            fontWeight: headlineFontWeight(settings.headlineFont),
             fontSize,
             lineHeight: 0.92,
             letterSpacing: '-0.012em',

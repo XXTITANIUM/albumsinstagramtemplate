@@ -124,16 +124,28 @@ async function waitForPreviewText(page, text, timeout = 10_000) {
 }
 
 async function waitForToast(page, pattern, timeout = 120_000) {
-  await page.waitForFunction(
-    ({ source, flags }) => {
-      const regex = new RegExp(source, flags);
-      return [...document.querySelectorAll('[role="status"], [role="alert"]')].some((node) =>
-        regex.test(node.textContent || ''),
-      );
-    },
-    { source: pattern.source, flags: pattern.flags },
-    { timeout },
-  );
+  try {
+    await page.waitForFunction(
+      ({ source, flags }) => {
+        const regex = new RegExp(source, flags);
+        return [...document.querySelectorAll('[role="status"], [role="alert"]')].some((node) =>
+          regex.test(node.textContent || ''),
+        );
+      },
+      { source: pattern.source, flags: pattern.flags },
+      { timeout },
+    );
+  } catch (error) {
+    const visible = await page
+      .evaluate(() =>
+        [...document.querySelectorAll('[role="status"], [role="alert"]')].map(
+          (node) => node.textContent || '',
+        ),
+      )
+      .catch(() => []);
+    console.error(`Toast wait failed for ${pattern}. Visible toasts:`, visible);
+    throw error;
+  }
 }
 
 async function clearToasts(page) {
@@ -543,6 +555,8 @@ try {
     year: '2027',
     brandName: 'THE ALBUMS CLUB',
     accentColor: '#22CFE6',
+    headlineFont: 'Anton',
+    bodyFont: 'Inter',
   });
   const savedShowcase = savedProject.slides.find((slide) => slide.id === 'showcase-american-football');
   assert.equal(savedShowcase.title, 'Blue Hours');
@@ -650,7 +664,73 @@ try {
   assert.equal(await page.title(), 'asd — Albums Collector Studio');
   await page.screenshot({ path: path.join(screenshotsDir, '06-project-name-blank-year.png') });
 
-  // Blank year + project name should survive an autosave reload without falling back to 2026.
+  console.log('   Choosing bundled headline/body fonts and checking live preview + export.');
+  const headlinePicker = restoredSidebar.locator('[data-font-picker="headline"]');
+  const bodyPicker = restoredSidebar.locator('[data-font-picker="body"]');
+  assert.equal(await headlinePicker.getByRole('radio').count(), 6, 'six headline font choices');
+  assert.equal(await bodyPicker.getByRole('radio').count(), 4, 'four body font choices');
+  await headlinePicker.getByRole('radio', { name: 'Headline font Playfair Display' }).click();
+  await bodyPicker.getByRole('radio', { name: 'Body font DM Sans' }).click();
+  assert.equal(
+    await headlinePicker
+      .getByRole('radio', { name: 'Headline font Playfair Display' })
+      .getAttribute('aria-checked'),
+    'true',
+  );
+  assert.equal(
+    await bodyPicker.getByRole('radio', { name: 'Body font DM Sans' }).getAttribute('aria-checked'),
+    'true',
+  );
+  const fontStyles = await page.evaluate(async () => {
+    await document.fonts.load('800 100px "Playfair Display"');
+    await document.fonts.load('400 16px "DM Sans"');
+    await document.fonts.ready;
+    const canvas = document.querySelector('[data-preview-frame] [data-slide-canvas]');
+    const leaf = (root, text) =>
+      [...root.querySelectorAll('div, span')].find(
+        (element) => element.children.length === 0 && (element.textContent || '').trim() === text,
+      );
+    const kicker = leaf(canvas, 'ASD');
+    const brand = leaf(canvas, 'COLLECTOR');
+    const exportKicker = leaf(document.querySelector('[data-export-slide]'), 'ASD');
+    return {
+      previewKicker: kicker ? getComputedStyle(kicker).fontFamily : '',
+      previewBrand: brand ? getComputedStyle(brand).fontFamily : '',
+      exportKicker: exportKicker ? getComputedStyle(exportKicker).fontFamily : '',
+      playfairLoaded: document.fonts.check('800 100px "Playfair Display"'),
+      dmSansLoaded: document.fonts.check('400 16px "DM Sans"'),
+    };
+  });
+  assert.ok(fontStyles.previewKicker.includes('Playfair Display'), 'preview uses Playfair Display');
+  assert.ok(fontStyles.previewBrand.includes('DM Sans'), 'preview uses DM Sans');
+  assert.ok(fontStyles.exportKicker.includes('Playfair Display'), 'export stage uses selected font');
+  assert.equal(fontStyles.playfairLoaded, true, 'Playfair Display loads offline');
+  assert.equal(fontStyles.dmSansLoaded, true, 'DM Sans loads offline');
+
+  // Export with the selected font, then switch the headline font and compare PNG
+  // bytes to prove html-to-image embeds the chosen family, not only Anton.
+  await clearToasts(page);
+  await page.getByRole('button', { name: 'Export slide' }).click();
+  await waitForToast(page, /Exported slide-01\.png \(1080 × 1080\)/, 30_000);
+  const playfairPng = fs.readFileSync(path.join(outDir, 'slide-01.png'));
+  assertPng1080x1080(path.join(outDir, 'slide-01.png'));
+
+  await clearToasts(page);
+  await headlinePicker.getByRole('radio', { name: 'Headline font Bebas Neue' }).click();
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('[data-preview-frame] [data-slide-canvas]');
+    const leaf = [...(canvas?.querySelectorAll('div, span') ?? [])].find(
+      (element) => element.children.length === 0 && (element.textContent || '').trim() === 'ASD',
+    );
+    return Boolean(leaf && getComputedStyle(leaf).fontFamily.includes('Bebas Neue'));
+  });
+  await page.getByRole('button', { name: 'Export slide' }).click();
+  await waitForToast(page, /Exported slide-01\.png \(1080 × 1080\)/, 30_000);
+  const bebasPng = fs.readFileSync(path.join(outDir, 'slide-01.png'));
+  assertPng1080x1080(path.join(outDir, 'slide-01.png'));
+  assert.equal(playfairPng.equals(bebasPng), false, 'PNG export changes with selected headline font');
+
+  // Blank year, project name and chosen fonts should survive an autosave reload.
   await page.waitForTimeout(800);
   await page.reload();
   await page.waitForSelector('[data-preview-frame] [data-slide-canvas]', { timeout: 40_000 });
@@ -658,6 +738,20 @@ try {
   const reloadedSidebar = page.locator('aside[aria-label="Slide deck and project settings"]');
   assert.equal(await page.getByLabel('Project name').inputValue(), 'asd');
   assert.equal(await reloadedSidebar.getByLabel('Year', { exact: true }).inputValue(), '');
+  assert.equal(
+    await reloadedSidebar
+      .locator('[data-font-picker="headline"] [data-font-family="Bebas Neue"]')
+      .getAttribute('aria-checked'),
+    'true',
+    'chosen headline font persists across reload',
+  );
+  assert.equal(
+    await reloadedSidebar
+      .locator('[data-font-picker="body"] [data-font-family="DM Sans"]')
+      .getAttribute('aria-checked'),
+    'true',
+    'chosen body font persists across reload',
+  );
   assert.equal(
     await previewCanvas(page).innerText().then((text) => text.includes('2026') || text.includes('YEAR IN REVIEW')),
     false,
@@ -678,6 +772,75 @@ try {
     null,
     { timeout: 20_000 },
   );
+
+  const videoSoundState = () =>
+    page.evaluate(() => {
+      const preview = document.querySelector(
+        '[data-preview-frame] [data-slide-canvas] video[data-slide-video="watermark"]',
+      );
+      const exportVideo = document.querySelector(
+        '[data-export-slide] video[data-slide-video="watermark"]',
+      );
+      return {
+        previewMuted: preview ? preview.muted : null,
+        previewVolume: preview ? preview.volume : null,
+        previewPaused: preview ? preview.paused : null,
+        exportMuted: exportVideo ? exportVideo.muted : null,
+      };
+    });
+
+  const silentVideo = await videoSoundState();
+  assert.equal(silentVideo.previewMuted, true, 'video backdrops start muted');
+  assert.equal(silentVideo.previewPaused, false, 'video backdrops loop in preview');
+  assert.equal(silentVideo.exportMuted, true, 'export stage stays muted');
+
+  const soundSwitch = videoInspector.getByRole('switch', { name: /Play video with sound/ });
+  assert.equal(await soundSwitch.getAttribute('aria-checked'), 'false');
+  await soundSwitch.click();
+  assert.equal(await soundSwitch.getAttribute('aria-checked'), 'true');
+  await page.waitForFunction(
+    () => {
+      const preview = document.querySelector(
+        '[data-preview-frame] [data-slide-canvas] video[data-slide-video="watermark"]',
+      );
+      return Boolean(preview && preview.muted === false && preview.paused === false);
+    },
+    null,
+    { timeout: 10_000 },
+  );
+  assert.equal(await videoInspector.getByLabel('Video volume').count(), 1, 'volume slider appears when sound is on');
+  const soundVideo = await videoSoundState();
+  assert.equal(soundVideo.previewMuted, false, 'sound toggle unmutes preview video');
+  assert.equal(soundVideo.previewVolume, 1);
+  assert.equal(soundVideo.exportMuted, true, 'export stage and thumbnails remain silent');
+  await page.screenshot({ path: path.join(screenshotsDir, '07-video-sound-font.png') });
+
+  // Reload to prove the uploaded video and its per-slide sound toggle survive autosave.
+  await page.waitForTimeout(800);
+  await page.reload();
+  await page.waitForSelector('[data-preview-frame] [data-slide-canvas]', { timeout: 40_000 });
+  await page.waitForFunction(
+    () => {
+      const preview = document.querySelector(
+        '[data-preview-frame] [data-slide-canvas] video[data-slide-video="watermark"]',
+      );
+      return Boolean(preview && preview.readyState >= 2 && preview.videoWidth > 0 && preview.muted === false);
+    },
+    null,
+    { timeout: 20_000 },
+  );
+  const reloadedVideoInspector = inspectorLocator(page);
+  assert.equal(
+    await reloadedVideoInspector
+      .getByRole('switch', { name: /Play video with sound/ })
+      .getAttribute('aria-checked'),
+    'true',
+    'per-slide sound toggle persists across reload',
+  );
+  const restoredSound = await videoSoundState();
+  assert.equal(restoredSound.previewMuted, false, 'restored video preview stays unmuted');
+  assert.equal(restoredSound.exportMuted, true, 'export stage stays muted after reload');
+
   await clearToasts(page);
   await page.getByRole('button', { name: 'Export slide' }).click();
   await waitForToast(page, /Exported slide-01\.png \(1080 × 1080\)/);

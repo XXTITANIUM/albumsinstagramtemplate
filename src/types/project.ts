@@ -1,3 +1,5 @@
+import type { BodyFont, HeadlineFont } from '../lib/typography';
+
 export const HYPE_LEVELS = ['VERY LOW', 'LOW', 'MODERATE', 'HIGH'] as const;
 export type HypeLevel = (typeof HYPE_LEVELS)[number];
 
@@ -12,6 +14,10 @@ export interface ProjectSettings {
   year: string;
   brandName: string;
   accentColor: string;
+  /** Bundled display font for headlines, kickers, titles and rank numbers. */
+  headlineFont: HeadlineFont;
+  /** Bundled text font for body copy, metadata, labels and brand chrome. */
+  bodyFont: BodyFont;
 }
 
 export interface SlideBase {
@@ -20,6 +26,10 @@ export interface SlideBase {
   backgroundImage?: string;
   /** 0 disables the blurred backdrop watermark. */
   watermarkOpacity?: number;
+  /** Play this slide's background video with its audio track in the live workspace preview. */
+  videoSound?: boolean;
+  /** Video playback volume from 0 to 1 (only audible when videoSound is enabled). */
+  videoVolume?: number;
 }
 
 /** 1. Cover / title slide with an oversized stacked headline. */

@@ -1,4 +1,5 @@
 import { withAlpha } from '../../lib/style';
+import { bodyFontStack } from '../../lib/typography';
 import type {
   ProjectSettings,
   ShowcaseSlide as ShowcaseSlideModel,
@@ -9,9 +10,9 @@ import { CoverPlaceholder, WatermarkLayer } from './shared';
 interface ShowcaseSlideProps {
   slide: ShowcaseSlideModel;
   settings: ProjectSettings;
+  videoSound?: boolean;
+  videoVolume?: number;
 }
-
-const INTER = 'Inter, system-ui, sans-serif';
 
 const COVER_SIZE = 588;
 const COVER_LEFT = (CANVAS_WIDTH - COVER_SIZE) / 2;
@@ -19,8 +20,14 @@ const COVER_TOP = 184;
 const TITLE_TOP = COVER_TOP + COVER_SIZE + 30;
 
 /** 2. Single album showcase — centred square cover with a blurred, dimmed cover watermark. */
-export function ShowcaseSlide({ slide, settings }: ShowcaseSlideProps) {
+export function ShowcaseSlide({
+  slide,
+  settings,
+  videoSound = false,
+  videoVolume = 1,
+}: ShowcaseSlideProps) {
   const accent = settings.accentColor;
+  const bodyFont = bodyFontStack(settings.bodyFont);
   const watermarkOpacity = slide.watermarkOpacity ?? 0.16;
   const title = slide.title.trim() || 'Untitled album';
   const artist = slide.artist.trim().toUpperCase() || 'ARTIST NAME';
@@ -33,7 +40,14 @@ export function ShowcaseSlide({ slide, settings }: ShowcaseSlideProps) {
       <div className="absolute inset-0" style={{ backgroundColor: '#08090F' }} />
 
       {/* Blurred, oversized version of the cover (or custom backdrop) */}
-      <WatermarkLayer src={backdropImage} opacity={watermarkOpacity} blur={44} scale={1.34} />
+      <WatermarkLayer
+        src={backdropImage}
+        opacity={watermarkOpacity}
+        blur={44}
+        scale={1.34}
+        videoSound={videoSound}
+        videoVolume={videoVolume}
+      />
 
       {/* Darkening wash keeps the backdrop moody and the foreground cover crisp */}
       <div
@@ -71,7 +85,7 @@ export function ShowcaseSlide({ slide, settings }: ShowcaseSlideProps) {
             style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
           />
         ) : (
-          <CoverPlaceholder variant="large" seed={1} />
+          <CoverPlaceholder variant="large" seed={1} fontFamily={bodyFont} />
         )}
         <div
           className="pointer-events-none absolute inset-0"
@@ -87,7 +101,7 @@ export function ShowcaseSlide({ slide, settings }: ShowcaseSlideProps) {
         <div
           style={{
             maxWidth: 880,
-            fontFamily: INTER,
+            fontFamily: bodyFont,
             fontWeight: 800,
             fontSize: 40,
             lineHeight: 1.12,
@@ -103,7 +117,7 @@ export function ShowcaseSlide({ slide, settings }: ShowcaseSlideProps) {
           style={{
             maxWidth: 880,
             marginTop: 14,
-            fontFamily: INTER,
+            fontFamily: bodyFont,
             fontWeight: 700,
             fontSize: 27,
             lineHeight: 1.22,

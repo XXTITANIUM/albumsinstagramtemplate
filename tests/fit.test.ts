@@ -62,4 +62,15 @@ describe('fitHeadlineFontSize', () => {
     const narrow = fitHeadlineFontSize(['I', 'MM'], { ...base, maxWidth: 900 });
     expect(wide).toBeLessThan(narrow);
   });
+
+  it('measures against the chosen bundled display font and falls back for unknown names', () => {
+    const options = { ...base, maxWidth: 640, lineHeight: 0.92 };
+    const bebas = fitHeadlineFontSize(['MMMM'], { ...options, fontFamily: 'Bebas Neue' });
+    const playfair = fitHeadlineFontSize(['MMMM'], { ...options, fontFamily: 'Playfair Display' });
+    const unknown = fitHeadlineFontSize(['MMMM'], { ...options, fontFamily: 'Not A Real Font' });
+    const anton = fitHeadlineFontSize(['MMMM'], { ...options, fontFamily: 'Anton' });
+    expect(bebas).toBeGreaterThan(0);
+    expect(playfair).toBeGreaterThan(0);
+    expect(unknown).toBe(anton);
+  });
 });

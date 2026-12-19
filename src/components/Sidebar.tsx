@@ -5,6 +5,12 @@ import {
   normalizeHexColor,
   TEMPLATE_INFO,
 } from '../lib/style';
+import {
+  BODY_FONTS,
+  HEADLINE_FONTS,
+  type BodyFont,
+  type HeadlineFont,
+} from '../lib/typography';
 import { cn, padIndex, slideLabel, slideSecondary } from '../lib/utils';
 import type { Project, ProjectSettings, Slide } from '../types/project';
 import { ScaledSlide } from './slides/ScaledSlide';
@@ -20,6 +26,79 @@ interface SidebarProps {
   onDuplicateSlide: (id: string) => void;
   onDeleteSlide: (id: string) => void;
   onSettingsChange: (patch: Partial<ProjectSettings>) => void;
+}
+
+interface FontChoice {
+  family: string;
+  label: string;
+  vibe: string;
+  stack: string;
+  weight?: number;
+}
+
+interface FontPickerProps {
+  label: string;
+  hint: string;
+  kind: 'headline' | 'body';
+  options: readonly FontChoice[];
+  value: string;
+  onChange: (family: string) => void;
+}
+
+/** Compact radio grid that previews each bundled font in its own typeface. */
+function FontPicker({ label, hint, kind, options, value, onChange }: FontPickerProps) {
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3">
+        <span className="field-label">{label}</span>
+        <span className="text-[10px] text-slate-500">{hint}</span>
+      </div>
+      <div
+        role="radiogroup"
+        aria-label={`${label} picker`}
+        data-font-picker={kind}
+        className="mt-2 grid grid-cols-2 gap-1.5"
+      >
+        {options.map((option) => {
+          const selected = option.family === value;
+          return (
+            <button
+              key={option.family}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={`${label} ${option.family}`}
+              title={`${option.label} - ${option.vibe}`}
+              data-font-family={option.family}
+              onClick={() => onChange(option.family)}
+              className={cn(
+                'flex min-w-0 items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left transition-all duration-150',
+                selected
+                  ? 'border-accent/70 bg-accent/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                  : 'border-white/[0.08] bg-white/[0.025] text-slate-300 hover:border-white/[0.18] hover:bg-white/[0.05]',
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className="w-6 shrink-0 text-center text-[17px] leading-none"
+                style={{ fontFamily: option.stack, fontWeight: option.weight ?? 600 }}
+              >
+                Aa
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[10.5px] font-semibold leading-tight">
+                  {option.label}
+                </span>
+                <span className="mt-0.5 block truncate text-[8px] font-medium uppercase leading-tight tracking-[0.06em] opacity-60">
+                  {option.vibe}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 export function Sidebar({
@@ -224,7 +303,7 @@ export function Sidebar({
       </div>
 
       {/* Global project settings */}
-      <div className="glass-highlight shrink-0 border-t border-white/[0.06] bg-white/[0.018] px-4 pb-4 pt-3.5">
+      <div className="studio-scroll glass-highlight max-h-[72%] shrink-0 overflow-y-auto border-t border-white/[0.06] bg-white/[0.018] px-4 pb-4 pt-3.5">
         <div className="mb-3 flex items-center gap-2">
           <SlidersHorizontal size={13} className="text-accent" />
           <span className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-slate-300">
@@ -258,6 +337,24 @@ export function Sidebar({
               />
             </label>
           </div>
+
+          <FontPicker
+            label="Headline font"
+            hint="Titles, kickers & ranks"
+            kind="headline"
+            options={HEADLINE_FONTS}
+            value={settings.headlineFont}
+            onChange={(family) => onSettingsChange({ headlineFont: family as HeadlineFont })}
+          />
+
+          <FontPicker
+            label="Body font"
+            hint="Copy, metadata & UI"
+            kind="body"
+            options={BODY_FONTS}
+            value={settings.bodyFont}
+            onChange={(family) => onSettingsChange({ bodyFont: family as BodyFont })}
+          />
 
           <div>
             <div className="flex items-center justify-between gap-3">

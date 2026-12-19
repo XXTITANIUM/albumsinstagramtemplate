@@ -1,4 +1,9 @@
 import type { CSSProperties } from 'react';
+import {
+  bodyFontStack,
+  headlineFontStack,
+  headlineFontWeight,
+} from '../../lib/typography';
 import { splitBrandLines } from '../../lib/utils';
 import type { ProjectSettings } from '../../types/project';
 
@@ -26,8 +31,6 @@ export function chromeKicker(projectName: string | undefined): string {
     .trim();
   return (cleaned || 'Year in Review').toUpperCase();
 }
-
-const INTER = 'Inter, system-ui, sans-serif';
 
 function VinylMark({ color }: { color: string }) {
   return (
@@ -119,6 +122,9 @@ export function SlideChrome({
   onNavigate,
 }: SlideChromeProps) {
   const accent = settings.accentColor;
+  const bodyFont = bodyFontStack(settings.bodyFont);
+  const headlineFont = headlineFontStack(settings.headlineFont);
+  const headlineWeight = headlineFontWeight(settings.headlineFont);
   const safeTotal = Math.max(1, total);
   const safeIndex = Math.min(Math.max(0, index), safeTotal - 1);
   const brandLines = splitBrandLines(settings.brandName);
@@ -156,7 +162,7 @@ export function SlideChrome({
             display: 'flex',
             flexDirection: 'column',
             gap: 2,
-            fontFamily: INTER,
+            fontFamily: bodyFont,
             fontWeight: 800,
             fontSize: 22,
             lineHeight: 1.12,
@@ -189,8 +195,8 @@ export function SlideChrome({
       >
         <span
           style={{
-            fontFamily: 'Anton, Impact, sans-serif',
-            fontWeight: 400,
+            fontFamily: headlineFont,
+            fontWeight: headlineWeight,
             fontSize: kickerFontSize,
             lineHeight: 1.05,
             letterSpacing: '0.05em',
@@ -203,8 +209,8 @@ export function SlideChrome({
         {year ? (
           <span
             style={{
-              fontFamily: 'Anton, Impact, sans-serif',
-              fontWeight: 400,
+              fontFamily: headlineFont,
+              fontWeight: headlineWeight,
               fontSize: 49,
               lineHeight: 1,
               letterSpacing: '0.025em',

@@ -1,10 +1,11 @@
 import { Disc3, ImagePlus } from 'lucide-react';
-import type { CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { isVideoSrc } from '../../lib/media';
 import { HYPE_BADGES, projectionBadge } from '../../lib/style';
+import { DEFAULT_BODY_FONT, bodyFontStack } from '../../lib/typography';
 import type { HypeLevel } from '../../types/project';
 
-const INTER = 'Inter, system-ui, sans-serif';
+const DEFAULT_BODY_STACK = bodyFontStack(DEFAULT_BODY_FONT);
 
 const PLACEHOLDER_PALETTES: Array<[string, string, string]> = [
   ['#2B225C', '#6C5CE7', '#E0A7FF'],
@@ -18,10 +19,15 @@ const PLACEHOLDER_PALETTES: Array<[string, string, string]> = [
 interface CoverPlaceholderProps {
   variant?: 'large' | 'compact';
   seed?: number;
+  fontFamily?: string;
 }
 
 /** Designed placeholder shown wherever a cover image is missing. */
-export function CoverPlaceholder({ variant = 'compact', seed = 0 }: CoverPlaceholderProps) {
+export function CoverPlaceholder({
+  variant = 'compact',
+  seed = 0,
+  fontFamily = DEFAULT_BODY_STACK,
+}: CoverPlaceholderProps) {
   const palette = PLACEHOLDER_PALETTES[seed % PLACEHOLDER_PALETTES.length];
   const large = variant === 'large';
   return (
@@ -68,7 +74,7 @@ export function CoverPlaceholder({ variant = 'compact', seed = 0 }: CoverPlaceho
         <Disc3 size={large ? 72 : 28} strokeWidth={1.5} />
         <span
           style={{
-            fontFamily: INTER,
+            fontFamily,
             fontWeight: 800,
             fontSize: large ? 22 : 11,
             letterSpacing: '0.16em',
@@ -86,10 +92,15 @@ export function CoverPlaceholder({ variant = 'compact', seed = 0 }: CoverPlaceho
 interface EmptyPhotoBackdropProps {
   variant: 'editorial' | 'featured';
   accentColor: string;
+  fontFamily?: string;
 }
 
 /** Moody gradient stand-in used on photo-led templates until a photo is dropped in. */
-export function EmptyPhotoBackdrop({ variant, accentColor }: EmptyPhotoBackdropProps) {
+export function EmptyPhotoBackdrop({
+  variant,
+  accentColor,
+  fontFamily = DEFAULT_BODY_STACK,
+}: EmptyPhotoBackdropProps) {
   const label = variant === 'editorial' ? 'Drop a portrait' : 'Drop a band photo';
   return (
     <div
@@ -137,7 +148,7 @@ export function EmptyPhotoBackdrop({ variant, accentColor }: EmptyPhotoBackdropP
         <ImagePlus size={84} strokeWidth={1.2} />
         <span
           style={{
-            fontFamily: INTER,
+            fontFamily,
             fontWeight: 800,
             fontSize: 20,
             letterSpacing: '0.22em',
@@ -152,14 +163,81 @@ export function EmptyPhotoBackdrop({ variant, accentColor }: EmptyPhotoBackdropP
   );
 }
 
+interface SlideVideoProps {
+  src: string;
+  variant: 'full-bleed' | 'watermark';
+  style: CSSProperties;
+  className?: string;
+  /** Unmute this video. Only the live workspace preview enables sound. */
+  sound?: boolean;
+  /** Playback volume from 0 to 1. */
+  volume?: number;
+}
+
+/**
+ * Looping, muted-by-default slide video. When `sound` is enabled it unmutes in
+ * place, applies the chosen volume and retries playback from user gestures.
+ */
+function SlideVideo({ src, variant, style, className, sound = false, volume = 1 }: SlideVideoProps) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const safeVolume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 1;
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = !sound;
+    video.volume = safeVolume;
+    if (sound && safeVolume > 0) {
+      const attempt = video.play();
+      if (attempt) void attempt.catch(() => undefined);
+    }
+  }, [safeVolume, sound, src]);
+
+  const playWithSound = (video: HTMLVideoElement) => {
+    if (!sound) return;
+    video.muted = false;
+    video.volume = safeVolume;
+    const attempt = video.play();
+    if (attempt) void attempt.catch(() => undefined);
+  };
+
+  return (
+    <video
+      ref={videoRef}
+      data-slide-video={variant}
+      src={src}
+      autoPlay
+      muted={!sound}
+      loop
+      playsInline
+      preload="auto"
+      aria-hidden="true"
+      tabIndex={-1}
+      draggable={false}
+      className={className}
+      style={style}
+      onLoadedData={(event) => playWithSound(event.currentTarget)}
+      onClick={(event) => playWithSound(event.currentTarget)}
+    />
+  );
+}
+
 interface PhotoProps {
   src: string | undefined;
   style?: CSSProperties;
   className?: string;
+  videoSound?: boolean;
+  videoVolume?: number;
 }
 
 /** Full-bleed background photo or looping video layer. */
-export function FullBleedPhoto({ src, style, className }: PhotoProps) {
+export function FullBleedPhoto({
+  src,
+  style,
+  className,
+  videoSound = false,
+  videoVolume = 1,
+}: PhotoProps) {
   if (!src) return null;
   const layerStyle: CSSProperties = {
     position: 'absolute',
@@ -171,17 +249,11 @@ export function FullBleedPhoto({ src, style, className }: PhotoProps) {
   };
   if (isVideoSrc(src)) {
     return (
-      <video
-        data-slide-video="full-bleed"
+      <SlideVideo
         src={src}
-        autoPlay
-        muted
-        loop
-        playsInline
-        preload="auto"
-        aria-hidden="true"
-        tabIndex={-1}
-        draggable={false}
+        variant="full-bleed"
+        sound={videoSound}
+        volume={videoVolume}
         className={className}
         style={layerStyle}
       />
@@ -203,10 +275,19 @@ interface WatermarkLayerProps {
   opacity: number;
   blur?: number;
   scale?: number;
+  videoSound?: boolean;
+  videoVolume?: number;
 }
 
 /** Oversized, heavily blurred backdrop image or video used behind covers and lists. */
-export function WatermarkLayer({ src, opacity, blur = 44, scale = 1.32 }: WatermarkLayerProps) {
+export function WatermarkLayer({
+  src,
+  opacity,
+  blur = 44,
+  scale = 1.32,
+  videoSound = false,
+  videoVolume = 1,
+}: WatermarkLayerProps) {
   if (!src || opacity <= 0) return null;
   const layerStyle: CSSProperties = {
     position: 'absolute',
@@ -220,17 +301,11 @@ export function WatermarkLayer({ src, opacity, blur = 44, scale = 1.32 }: Waterm
   };
   if (isVideoSrc(src)) {
     return (
-      <video
-        data-slide-video="watermark"
+      <SlideVideo
         src={src}
-        autoPlay
-        muted
-        loop
-        playsInline
-        preload="auto"
-        aria-hidden="true"
-        tabIndex={-1}
-        draggable={false}
+        variant="watermark"
+        sound={videoSound}
+        volume={videoVolume}
         style={layerStyle}
       />
     );
@@ -249,10 +324,16 @@ interface MetaBadgeProps {
   label: string;
   palette: { background: string; color: string };
   fontSize?: number;
+  fontFamily?: string;
 }
 
 /** Colored rounded pill used for hype and projection values. */
-export function MetaBadge({ label, palette, fontSize = 18 }: MetaBadgeProps) {
+export function MetaBadge({
+  label,
+  palette,
+  fontSize = 18,
+  fontFamily = DEFAULT_BODY_STACK,
+}: MetaBadgeProps) {
   return (
     <span
       style={{
@@ -265,7 +346,7 @@ export function MetaBadge({ label, palette, fontSize = 18 }: MetaBadgeProps) {
         padding: `${Math.round(fontSize * 0.22)}px ${Math.round(fontSize * 0.68)}px ${
           Math.round(fontSize * 0.24)
         }px`,
-        fontFamily: INTER,
+        fontFamily,
         fontWeight: 800,
         fontSize,
         lineHeight: 1.05,
@@ -287,6 +368,7 @@ interface MetadataRowProps {
   fontSize?: number;
   badgeFontSize?: number;
   gap?: number;
+  fontFamily?: string;
   style?: CSSProperties;
 }
 
@@ -301,6 +383,7 @@ export function MetadataRow({
   fontSize = 20,
   badgeFontSize = 18,
   gap = 10,
+  fontFamily = DEFAULT_BODY_STACK,
   style,
 }: MetadataRowProps) {
   const textStyle: CSSProperties = {
@@ -325,7 +408,7 @@ export function MetadataRow({
         alignItems: 'center',
         columnGap: gap,
         rowGap: 6,
-        fontFamily: INTER,
+        fontFamily,
         fontWeight: 700,
         fontSize,
         lineHeight: 1.15,
@@ -344,12 +427,22 @@ export function MetadataRow({
       </span>
       <span style={groupStyle}>
         <span style={textStyle}>HYPE</span>
-        <MetaBadge label={hype} palette={HYPE_BADGES[hype]} fontSize={badgeFontSize} />
+        <MetaBadge
+          label={hype}
+          palette={HYPE_BADGES[hype]}
+          fontSize={badgeFontSize}
+          fontFamily={fontFamily}
+        />
         <span style={separatorStyle}>·</span>
       </span>
       <span style={groupStyle}>
         <span style={textStyle}>PROJECTION</span>
-        <MetaBadge label={String(projection)} palette={projectionBadge(projection)} fontSize={badgeFontSize} />
+        <MetaBadge
+          label={String(projection)}
+          palette={projectionBadge(projection)}
+          fontSize={badgeFontSize}
+          fontFamily={fontFamily}
+        />
       </span>
     </div>
   );

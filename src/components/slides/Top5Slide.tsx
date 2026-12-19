@@ -1,4 +1,9 @@
 import { withAlpha } from '../../lib/style';
+import {
+  bodyFontStack,
+  headlineFontStack,
+  headlineFontWeight,
+} from '../../lib/typography';
 import { padIndex } from '../../lib/utils';
 import type { ProjectSettings, Top5Slide as Top5SlideModel } from '../../types/project';
 import { CoverPlaceholder, MetadataRow, WatermarkLayer } from './shared';
@@ -6,13 +11,21 @@ import { CoverPlaceholder, MetadataRow, WatermarkLayer } from './shared';
 interface Top5SlideProps {
   slide: Top5SlideModel;
   settings: ProjectSettings;
+  videoSound?: boolean;
+  videoVolume?: number;
 }
 
-const INTER = 'Inter, system-ui, sans-serif';
-
-/** 5. Top 5 compact ranking — five stacked rows over a faint, blurred watermark. */
-export function Top5Slide({ slide, settings }: Top5SlideProps) {
+/** 5. Top 5 compact ranking - five stacked rows over a faint, blurred watermark. */
+export function Top5Slide({
+  slide,
+  settings,
+  videoSound = false,
+  videoVolume = 1,
+}: Top5SlideProps) {
   const accent = settings.accentColor;
+  const bodyFont = bodyFontStack(settings.bodyFont);
+  const headlineFont = headlineFontStack(settings.headlineFont);
+  const headlineWeight = headlineFontWeight(settings.headlineFont);
   const items = slide.items.slice(0, 5);
   const heading = (slide.heading ?? '').trim();
   const watermarkOpacity = slide.watermarkOpacity ?? 0.12;
@@ -30,7 +43,14 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
     <>
       <div className="absolute inset-0" style={{ backgroundColor: '#090A10' }} />
 
-      <WatermarkLayer src={backdropImage} opacity={watermarkOpacity} blur={46} scale={1.36} />
+      <WatermarkLayer
+        src={backdropImage}
+        opacity={watermarkOpacity}
+        blur={46}
+        scale={1.36}
+        videoSound={videoSound}
+        videoVolume={videoVolume}
+      />
 
       <div
         className="absolute inset-0"
@@ -60,7 +80,7 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
             />
             <span
               style={{
-                fontFamily: INTER,
+                fontFamily: bodyFont,
                 fontWeight: 800,
                 fontSize: 18,
                 lineHeight: 1.2,
@@ -75,8 +95,8 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
           <div
             style={{
               marginTop: 8,
-              fontFamily: 'Anton, Impact, "Arial Narrow", sans-serif',
-              fontWeight: 400,
+              fontFamily: headlineFont,
+              fontWeight: headlineWeight,
               fontSize: 64,
               lineHeight: 1,
               letterSpacing: '0.012em',
@@ -104,7 +124,8 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
               style={{
                 width: 68,
                 flexShrink: 0,
-                fontFamily: 'Anton, Impact, sans-serif',
+                fontFamily: headlineFont,
+                fontWeight: headlineWeight,
                 fontSize: 48,
                 lineHeight: 1,
                 color: index === 0 ? accent : 'rgba(255,255,255,0.24)',
@@ -134,14 +155,14 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
                   style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                 />
               ) : (
-                <CoverPlaceholder variant="compact" seed={index + 3} />
+                <CoverPlaceholder variant="compact" seed={index + 3} fontFamily={bodyFont} />
               )}
             </div>
 
             <div style={{ flex: 1, minWidth: 0, marginLeft: 20 }}>
               <div
                 style={{
-                  fontFamily: INTER,
+                  fontFamily: bodyFont,
                   fontWeight: 800,
                   fontSize: 23,
                   lineHeight: 1.16,
@@ -158,7 +179,7 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
               <div
                 style={{
                   marginTop: 3,
-                  fontFamily: INTER,
+                  fontFamily: bodyFont,
                   fontWeight: 800,
                   fontSize: 31,
                   lineHeight: 1.16,
@@ -179,6 +200,7 @@ export function Top5Slide({ slide, settings }: Top5SlideProps) {
                 fontSize={16}
                 badgeFontSize={14}
                 gap={7}
+                fontFamily={bodyFont}
                 style={{ marginTop: 9 }}
               />
             </div>

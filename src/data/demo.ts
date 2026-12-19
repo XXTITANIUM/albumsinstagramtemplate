@@ -180,6 +180,8 @@ export function createDemoProject(): Project {
       year: '2026',
       brandName: 'THE ALBUMS COLLECTOR',
       accentColor: '#6C5CE7',
+      headlineFont: 'Anton',
+      bodyFont: 'Inter',
     },
     slides,
   };

@@ -70,6 +70,7 @@ export function Workspace({ project, selectedIndex, onNavigate }: WorkspaceProps
                 index={safeIndex}
                 total={slides.length}
                 interactive
+                allowVideoSound
                 onNavigate={onNavigate}
               />
             </div>

@@ -30,7 +30,7 @@ export const ExportStage = forwardRef<ExportStageHandle, ExportStageProps>(funct
         const slide = project.slides[index];
         const node = slide ? nodesRef.current.get(slide.id) : undefined;
         if (!slide || !node) throw new Error('This slide is not ready to export yet.');
-        return renderSlideToPng(node);
+        return renderSlideToPng(node, project.settings);
       },
     }),
     [project],
